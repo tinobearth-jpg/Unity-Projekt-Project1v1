@@ -1,0 +1,109 @@
+# Project1v1 – Multiplayer-Testszene
+
+Ein kleiner 1v1-First-Person-Test mit **Unity 6 (URP)**, **Netcode for GameObjects** und **Unity Transport**.
+Ziel: zwei Spieler verbinden sich (Host + Client) und sehen sich gegenseitig herumlaufen.
+Online spielen wir über **Hamachi** (die Hamachi-IP wird einfach als IP-Adresse eingegeben).
+
+## Was ist schon da?
+
+Dieses Repository enthält noch **kein komplettes Unity-Projekt**, nur unsere eigenen Dateien:
+
+| Datei | Wofür |
+|---|---|
+| `.gitignore` | Unity-Standard: `Library`, `Temp`, `Builds` usw. kommen nicht ins Git |
+| `Assets/_Project/Scripts/Network/ConnectionMenu.cs` | Menü mit „Host starten“ und „Beitreten“ per IP, max. 2 Spieler, Spawnpunkte |
+| `Assets/_Project/Scripts/Network/ClientNetworkTransform.cs` | Synchronisiert die Position; jeder Spieler sendet seine eigene Bewegung |
+| `Assets/_Project/Scripts/Player/NetworkPlayer.cs` | Einfache Ego-Steuerung: WASD, Maus, Springen, Sprinten |
+| `Assets/_Project/Editor/MultiplayerTestSceneBuilder.cs` | Baut die Testszene und den Spieler per Menüklick automatisch |
+
+Das eigentliche Unity-Projekt (Ordner `ProjectSettings`, `Packages`, URP-Einstellungen) erstellt **einer von euch einmal** in Unity und lädt es hoch. Das geht so:
+
+---
+
+## Schritt 1: Unity-Projekt erstellen (nur Tino **oder** David, einmal)
+
+1. **Beide** installieren im Unity Hub **dieselbe** Version: **Unity 6.7 LTS** (Versionsnummer beginnt mit `6000.7`). Exakt gleiche Nummer auf beiden PCs, sonst gibt es Ärger beim Öffnen.
+2. Unity Hub → **New project** → Vorlage **Universal 3D (URP)** → Name `Project1v1` → irgendein Ordner, z. B. `C:\Temp\` → **Create**.
+3. Im Editor: **Window → Package Manager → Unity Registry** und installieren:
+   - **Netcode for GameObjects** (bringt *Unity Transport* automatisch mit)
+   - **Input System** (meist schon drin)
+   - **Multiplayer Play Mode** (optional, aber super zum Testen allein)
+   - Wenn Unity fragt, ob das neue Input System aktiviert und neu gestartet werden soll: **Yes**.
+4. Unity **schließen**.
+5. In **GitHub Desktop** dieses Repository klonen (File → Clone repository).
+6. Aus dem neuen Projektordner `C:\Temp\Project1v1\` die Ordner **`Assets`**, **`Packages`** und **`ProjectSettings`** in den geklonten Repository-Ordner **kopieren**. Wenn Windows fragt: zusammenführen, nichts überschreiben (unser Ordner `Assets/_Project` bleibt erhalten).
+7. Unity Hub → **Add → Add project from disk** → den Repository-Ordner auswählen und öffnen.
+8. Oben im Menü erscheint jetzt **Project1v1**. Klick auf **Project1v1 → Multiplayer-Testszene erstellen**.
+   Das erstellt `Assets/_Project/Scenes/MultiplayerTest.unity` und den Prefab `NetworkPlayer`.
+9. In GitHub Desktop alles **committen und pushen** (die `.meta`-Dateien gehören dazu!).
+
+## Schritt 2: Der andere holt sich das Projekt
+
+1. In GitHub Desktop das Repository klonen (oder **Fetch/Pull**).
+2. Unity Hub → **Add → Add project from disk** → Ordner öffnen. Das erste Öffnen dauert ein paar Minuten.
+3. Szene `Assets/_Project/Scenes/MultiplayerTest` öffnen (Doppelklick).
+
+> Wichtig: Nicht beide gleichzeitig dieselbe Szene bearbeiten. Vorher immer **Pull**, danach **Commit & Push**.
+
+---
+
+## Schritt 3: Testen allein auf einem PC
+
+**Variante A – Multiplayer Play Mode (am einfachsten):**
+1. **Window → Multiplayer → Multiplayer Play Mode**, bei **Player 2** den Haken setzen. Ein zweites Spielfenster startet (dauert beim ersten Mal etwas).
+2. **Play** drücken.
+3. Im Hauptfenster **Host starten** klicken.
+4. Im Fenster von Player 2 die IP `127.0.0.1` lassen und **Beitreten** klicken.
+5. Ihr seht jetzt zwei Figuren: **blau = Host**, **rot = Client**. Bewegt euch in einem Fenster und schaut im anderen zu.
+
+**Variante B – Build + Editor:**
+1. **File → Build Profiles → Windows → Build** (z. B. in einen Ordner `Builds`).
+2. Die gebaute `.exe` starten → **Host starten**.
+3. Im Editor **Play** → `127.0.0.1` → **Beitreten**.
+
+## Schritt 4: Testen auf zwei PCs über Hamachi
+
+1. Beide sind im **selben Hamachi-Netzwerk** und Hamachi zeigt den anderen grün an.
+2. **Host-PC:** Spiel starten → **Host starten**. Im Menü steht unter „Meine IP-Adressen“ eine Adresse mit `<- Hamachi` (beginnt meist mit `25.`). Diese IP dem Mitspieler schicken.
+3. Wenn Windows fragt, ob die App im Netzwerk erlaubt sein soll: **Zulassen** (am besten bei *privat* **und** *öffentlich*, Hamachi zählt oft als öffentlich).
+4. **Client-PC:** Spiel starten → die Hamachi-IP des Hosts eintragen → Port `7777` lassen → **Beitreten**.
+5. Fertig: Ihr solltet euch gegenseitig sehen.
+
+Tipp: Am einfachsten testet ihr mit einem **Build** (Schritt 3, Variante B): Einer baut die `.exe` und schickt sie dem anderen, oder beide bauen sie aus demselben Git-Stand.
+
+## Steuerung
+
+| Taste | Aktion |
+|---|---|
+| W A S D | Laufen |
+| Maus | Umsehen |
+| Leertaste | Springen |
+| Shift | Sprinten |
+| ESC | Maus freigeben, Menü zeigen (Trennen) |
+| Linksklick ins Bild | Maus wieder einfangen |
+
+Wer aus der Arena fällt, landet wieder am Spawn.
+
+---
+
+## Wenn es nicht klappt
+
+| Problem | Lösung |
+|---|---|
+| Menü **Project1v1** fehlt | Unten in der **Console** stehen rote Fehler? Dann fehlt meist *Netcode for GameObjects* oder das *Input System* im Package Manager. |
+| „Verbindung getrennt oder fehlgeschlagen“ | IP richtig? Gleicher Port? Host zuerst gestartet? Hamachi grün? Windows-Firewall: die App bzw. den Unity Editor erlauben (UDP, Port 7777). |
+| Hamachi-Verbindung geht trotzdem nicht | Testweise beim Host die Windows-Firewall kurz für das Hamachi-Netzwerk erlauben. In Hamachi prüfen, ob der Partner „direkt“ verbunden ist. |
+| „Das Spiel ist voll (1v1)“ | Es sind schon 2 Spieler drin. Mehr lässt der Test absichtlich nicht zu. |
+| Unterschiedliche Fehler auf beiden PCs | Exakt gleiche Unity-Version und gleicher Git-Stand auf beiden PCs? |
+| Spieler-Prefab „hash not found“ o. Ä. | Beide auf denselben Git-Stand bringen und neu bauen. Notfalls **Project1v1 → Multiplayer-Testszene erstellen** erneut ausführen, committen, pushen. |
+
+## Wie das technisch funktioniert (kurz)
+
+- **Host** = Server + Spieler in einem. Der **Client** verbindet sich zur IP des Hosts.
+- **Unity Transport** schickt die Daten per UDP über Port 7777. Der Host lauscht auf allen Netzwerkkarten (`0.0.0.0`), deshalb funktioniert LAN und Hamachi gleich.
+- Jeder Spieler bewegt **seine eigene** Figur sofort (kein Ruckeln) und sendet die Position über `ClientNetworkTransform` an den anderen.
+- Später (Waffen, Treffer, HP, Runden) entscheidet der **Server/Host**, damit niemand schummeln kann – so wie im Factsheet geplant.
+
+## Nächste Schritte (Roadmap 03)
+
+Eigenes Movement mit Ducken, Air-Strafe und Bunnyhop in `NetworkPlayer.cs`. Danach Waffen und Runden.
