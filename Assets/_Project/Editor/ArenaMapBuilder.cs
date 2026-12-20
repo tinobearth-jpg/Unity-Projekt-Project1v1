@@ -27,15 +27,24 @@ namespace Project1v1.EditorTools
     ///   Dazwischen: Kisten, niedrige Deckungen, Säulen und freistehende Wallrun-Wände
     /// Es gibt keine durchgehende Sichtlinie von Spawn zu Spawn.
     ///
-    /// Grafik: Texturen mit Normal Maps (Beton-Schalung, Bodenplatten, Metall, Holz, Riffelblech) werden per Code
-    /// erzeugt, alle Blöcke haben Welt-UVs (nichts gestreckt). Dazu Himmel mit Sonne, Umgebungslicht vom Himmel,
-    /// Reflection Probe, Wandlampen, Hochhäuser rundherum und Post-Processing.
+    /// Grafik: echte PBR-Foto-Texturen, Kisten- und Fass-Modelle und ein HDR-Himmel von Poly Haven (CC0, liegen in
+    /// Assets/_Project/Art/Arena). Alle Blöcke haben Welt-UVs (nichts gestreckt). Sonne steht wie im Himmelsfoto,
+    /// Umgebungslicht vom Himmel, Reflection Probes, Lichtproben, Wandlampen, Hochhäuser rundherum, Post-Processing.
+    /// Für noch besseres Licht (Streulicht wie in CS2): Project1v1 > 1v1-Arena: Licht backen (hohe Qualität).
     /// </summary>
     public static class ArenaMapBuilder
     {
         private const string Root = "Assets/_Project";
         public const string ScenePath = Root + "/Scenes/Arena1v1.unity";
         private const string MaterialFolder = Root + "/Materials/Arena";
+        private const string ArtFolder = Root + "/Art/Arena";
+        private const string CrateModelPath = ArtFolder + "/Models/wooden_crate_02/wooden_crate_02.fbx";
+        private const string BarrelModelPath = ArtFolder + "/Models/barrel_03/barrel_03.fbx";
+        private const string SkyHdriPath = ArtFolder + "/Sky/kloofendal_48d_partly_cloudy_puresky_2k.hdr";
+
+        // Sonnenstand im Himmelsbild (HDRI): Höhe über dem Horizont und Richtung. Das Sonnenlicht wird danach ausgerichtet.
+        private const float SunElevation = 47.9f;
+        private const float SunAzimuth = -34.2f; // atan2(z, x) in Grad, passend zur Panorama-Abbildung von Unity
 
         private const float HalfX = 26f;   // Map ist 52 m breit ...
         private const float HalfZ = 44f;   // ... und 88 m lang
@@ -44,7 +53,8 @@ namespace Project1v1.EditorTools
         // Materialien
         private static Material s_Floor, s_Concrete, s_ConcreteDark, s_WallrunWall, s_Ramp, s_Crate, s_Metal,
                                 s_Cap, s_Neon, s_CenterLine, s_TeamBlue, s_TeamRed, s_TeamBlueGlow, s_TeamRedGlow,
-                                s_TeamBlueFloor, s_TeamRedFloor, s_Skyline, s_Lamp, s_OuterGround;
+                                s_TeamBlueFloor, s_TeamRedFloor, s_Skyline, s_Lamp, s_OuterGround,
+                                s_Stone, s_CrateModel, s_BarrelModel;
 
         // Würfel-Meshes mit Welt-UVs (Textur wiederholt sich je Meter gleich, egal wie groß ein Block ist).
         private static readonly Dictionary<Vector3, Mesh> s_MeshCache = new Dictionary<Vector3, Mesh>();
@@ -71,6 +81,8 @@ namespace Project1v1.EditorTools
             var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MultiplayerTestSceneBuilder.PrefabPath);
             if (playerPrefab == null) playerPrefab = MultiplayerTestSceneBuilder.BuildPlayerPrefab();
 
+            PrepareModel(CrateModelPath);
+            PrepareModel(BarrelModelPath);
             CreateMaterials();
             CreateMeshContainer();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
@@ -90,6 +102,7 @@ namespace Project1v1.EditorTools
             BuildCoverBetween();
             BuildWallLamps(Group(map, "Wandlampen"));
             BuildSurroundings(Group(map, "Umgebung"));
+            BuildLightProbes(map);
 
             // Spawnpunkte: 0 = Host (Süden, blau), 1 = Client (Norden, rot)
             var spawns = Group(map, "Spawns").transform;
@@ -133,56 +146,43 @@ namespace Project1v1.EditorTools
 
         private static void SetupLightingAndCamera()
         {
-            // Sonne: warmes Nachmittagslicht von schräg oben, weiche Schatten.
+            // Sonne: genau aus der Richtung, in der sie im Himmelsbild steht.
+            float el = SunElevation * Mathf.Deg2Rad, az = SunAzimuth * Mathf.Deg2Rad;
+            var towardSun = new Vector3(Mathf.Cos(el) * Mathf.Cos(az), Mathf.Sin(el), Mathf.Cos(el) * Mathf.Sin(az));
             Light sun = null;
             var sunGo = GameObject.Find("Directional Light");
             if (sunGo != null)
             {
                 sunGo.name = "Sonne";
                 sun = sunGo.GetComponent<Light>();
-                sunGo.transform.rotation = Quaternion.Euler(40f, -38f, 0f);
-                sun.color = new Color(1f, 0.9f, 0.78f);
-                sun.intensity = 1.7f;
+                sunGo.transform.rotation = Quaternion.LookRotation(-towardSun, Vector3.up);
+                sun.color = new Color(1f, 0.93f, 0.82f);
+                sun.intensity = 2.1f;
                 sun.shadows = LightShadows.Soft;
-                sun.shadowStrength = 0.9f;
+                sun.shadowStrength = 1f;
                 sun.shadowBias = 0.05f;
                 sun.shadowNormalBias = 0.4f;
+                // Gemischt: Schatten bleiben in Echtzeit, beim Backen kommt das Streulicht (Bounce) dazu.
+                sun.lightmapBakeType = LightmapBakeType.Mixed;
             }
 
-            // Himmel (prozedural) mit sichtbarer Sonne.
-            string skyPath = MaterialFolder + "/Arena_Himmel.mat";
-            var sky = AssetDatabase.LoadAssetAtPath<Material>(skyPath);
-            if (sky == null)
-            {
-                sky = new Material(Shader.Find("Skybox/Procedural"));
-                AssetDatabase.CreateAsset(sky, skyPath);
-            }
-            sky.SetFloat("_SunDisk", 2f);            // 2 = hochwertige Sonnenscheibe
-            sky.DisableKeyword("_SUNDISK_NONE");
-            sky.DisableKeyword("_SUNDISK_SIMPLE");
-            sky.EnableKeyword("_SUNDISK_HIGH_QUALITY");
-            sky.SetFloat("_SunSize", 0.035f);
-            sky.SetFloat("_SunSizeConvergence", 6f);
-            sky.SetFloat("_AtmosphereThickness", 0.85f);
-            sky.SetColor("_SkyTint", new Color(0.46f, 0.55f, 0.7f));
-            sky.SetColor("_GroundColor", new Color(0.33f, 0.33f, 0.35f));
-            sky.SetFloat("_Exposure", 1.25f);
-            EditorUtility.SetDirty(sky);
+            // Himmel: echtes HDR-Foto (Poly Haven, CC0). Fehlt es, prozeduraler Himmel.
+            var sky = CreateSkyMaterial();
             RenderSettings.skybox = sky;
             if (sun != null) RenderSettings.sun = sun;
 
             // Umgebungslicht und Spiegelungen kommen vom Himmel (wird unten per "Generate Lighting" berechnet).
             RenderSettings.ambientMode = AmbientMode.Skybox;
-            RenderSettings.ambientIntensity = 1.1f;
+            RenderSettings.ambientIntensity = 1f;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
-            RenderSettings.reflectionIntensity = 0.9f;
+            RenderSettings.reflectionIntensity = 1f;
 
             // Leichter Dunst in der Ferne: Häuser draußen verschwimmen, die Arena bleibt klar.
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.68f, 0.74f, 0.82f);
-            RenderSettings.fogStartDistance = 45f;
-            RenderSettings.fogEndDistance = 240f;
+            RenderSettings.fogColor = new Color(0.72f, 0.78f, 0.86f);
+            RenderSettings.fogStartDistance = 60f;
+            RenderSettings.fogEndDistance = 300f;
 
             // Lichteinstellungen: keine Lightmaps (schnell), nur Umgebung + Reflection Probe.
             string lightingPath = MaterialFolder + "/Arena_Licht.lighting";
@@ -198,15 +198,12 @@ namespace Project1v1.EditorTools
             EditorUtility.SetDirty(lighting);
             Lightmapping.lightingSettings = lighting;
 
-            // Spiegelung der Arena (für Metall, Pfützen-Glanz auf dem Boden usw.).
-            var probeGo = new GameObject("Reflection_Probe");
-            probeGo.transform.position = new Vector3(0f, 4f, 0f);
-            var probe = probeGo.AddComponent<ReflectionProbe>();
-            probe.mode = ReflectionProbeMode.Baked;
-            probe.size = new Vector3(HalfX * 2f + 2f, 24f, HalfZ * 2f + 2f);
-            probe.boxProjection = true;
-            probe.resolution = 256;
-            probe.intensity = 1f;
+            // Spiegelungen: eine große Probe für die ganze Arena, dazu genauere für beide Hälften und die Mitte.
+            var probes = new GameObject("Reflection_Probes");
+            AddReflectionProbe(probes, "Probe_Gesamt", new Vector3(0f, 4f, 0f), new Vector3(HalfX * 2f + 2f, 24f, HalfZ * 2f + 2f), 0);
+            AddReflectionProbe(probes, "Probe_Sued", new Vector3(0f, 2.5f, -26f), new Vector3(HalfX * 2f, 12f, 36f), 1);
+            AddReflectionProbe(probes, "Probe_Nord", new Vector3(0f, 2.5f, 26f), new Vector3(HalfX * 2f, 12f, 36f), 1);
+            AddReflectionProbe(probes, "Probe_Mitte", new Vector3(0f, 2f, 0f), new Vector3(HalfX * 2f, 10f, 16f), 2);
 
             // Übersichtskamera, bis der eigene Spieler erscheint. Der Spieler übernimmt später Camera.main.
             var cam = Camera.main;
@@ -233,9 +230,9 @@ namespace Project1v1.EditorTools
             var tone = profile.Add<Tonemapping>(true);      // filmischer Look, keine ausgebrannten Farben
             tone.mode.Override(TonemappingMode.ACES);
             var color = profile.Add<ColorAdjustments>(true);
-            color.postExposure.Override(0.45f);
+            color.postExposure.Override(0.2f);
             color.contrast.Override(14f);
-            color.saturation.Override(10f);
+            color.saturation.Override(6f);
             var white = profile.Add<WhiteBalance>(true);   // etwas wärmer
             white.temperature.Override(6f);
             var smh = profile.Add<ShadowsMidtonesHighlights>(true); // Schatten leicht blau, Lichter leicht warm
@@ -252,6 +249,133 @@ namespace Project1v1.EditorTools
             var volume = new GameObject("PostFX_Volume").AddComponent<Volume>();
             volume.isGlobal = true;
             volume.sharedProfile = profile;
+        }
+
+        private static void AddReflectionProbe(GameObject parent, string name, Vector3 pos, Vector3 size, int importance)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent.transform);
+            go.transform.position = pos;
+            var probe = go.AddComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Baked;
+            probe.size = size;
+            probe.boxProjection = true;
+            probe.resolution = 256;
+            probe.importance = importance;
+            probe.blendDistance = 2f;
+        }
+
+        /// <summary>
+        /// Lichtproben-Gitter: Spieler, Waffen und Modelle bekommen damit das gebackene Streulicht ab.
+        /// </summary>
+        private static void BuildLightProbes(GameObject parent)
+        {
+            var go = new GameObject("Light_Probes");
+            go.transform.SetParent(parent.transform);
+            var positions = new List<Vector3>();
+            for (float x = -HalfX + 2f; x <= HalfX - 1.99f; x += 4f)
+            for (float z = -HalfZ + 2f; z <= HalfZ - 1.99f; z += 4f)
+            foreach (float y in new[] { 0.6f, 2.2f, 5f, 9f })
+                positions.Add(new Vector3(x, y, z));
+            go.AddComponent<LightProbeGroup>().probePositions = positions.ToArray();
+        }
+
+        /// <summary>
+        /// Gebackenes Licht in hoher Qualität (Streulicht zwischen den Wänden, weiche Verdeckung in Ecken).
+        /// Wie in CS2. Dauert je nach Grafikkarte ein paar Minuten, läuft im Hintergrund.
+        /// Menü: Project1v1 > 1v1-Arena: Licht backen (hohe Qualität)
+        /// </summary>
+        [MenuItem("Project1v1/1v1-Arena: Licht backen (hohe Qualität)")]
+        public static void BakeHighQuality()
+        {
+            if (!File.Exists(ScenePath))
+            {
+                EditorUtility.DisplayDialog("Arena fehlt", "Zuerst 'Project1v1 > 1v1-Arena erstellen' ausführen.", "OK");
+                return;
+            }
+            if (EditorSceneManager.GetActiveScene().path != ScenePath)
+            {
+                if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+                EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            }
+
+            var lighting = Lightmapping.lightingSettings;
+            lighting.bakedGI = true;
+            lighting.realtimeGI = false;
+            lighting.mixedBakeMode = MixedLightingMode.IndirectOnly;
+            lighting.lightmapper = LightingSettings.Lightmapper.ProgressiveGPU;
+            lighting.lightmapResolution = 6f;       // Texel pro Meter
+            lighting.lightmapPadding = 4;
+            lighting.lightmapMaxSize = 2048;
+            lighting.lightmapCompression = LightmapCompression.HighQuality;
+            lighting.directionalityMode = LightmapsMode.CombinedDirectional;
+            lighting.ao = true;
+            lighting.aoMaxDistance = 1.5f;
+            lighting.aoExponentIndirect = 1.2f;
+            lighting.directSampleCount = 32;
+            lighting.indirectSampleCount = 256;
+            lighting.environmentSampleCount = 256;
+            lighting.maxBounces = 3;
+            lighting.filteringMode = LightingSettings.FilterMode.Auto;
+            EditorUtility.SetDirty(lighting);
+
+            Lightmapping.bakeCompleted -= OnBakeCompleted;
+            Lightmapping.bakeCompleted += OnBakeCompleted;
+            if (!Lightmapping.BakeAsync())
+                Debug.LogWarning("[Project1v1] Backen konnte nicht starten.");
+            else
+                Debug.Log("[Project1v1] Licht wird gebacken (unten rechts siehst du den Fortschritt).");
+        }
+
+        private static void OnBakeCompleted()
+        {
+            Lightmapping.bakeCompleted -= OnBakeCompleted;
+            var scene = EditorSceneManager.GetActiveScene();
+            if (scene.path == ScenePath) EditorSceneManager.SaveScene(scene);
+            Debug.Log("[Project1v1] Licht fertig gebacken und Szene gespeichert.");
+        }
+
+        private static Material CreateSkyMaterial()
+        {
+            string skyPath = MaterialFolder + "/Arena_Himmel.mat";
+            AssetDatabase.DeleteAsset(skyPath);
+
+            var hdrImporter = AssetImporter.GetAtPath(SkyHdriPath) as TextureImporter;
+            if (hdrImporter != null)
+            {
+                if (hdrImporter.mipmapEnabled || hdrImporter.wrapModeV != TextureWrapMode.Clamp)
+                {
+                    hdrImporter.textureShape = TextureImporterShape.Texture2D;
+                    hdrImporter.mipmapEnabled = false;          // sonst sieht man eine Naht im Himmel
+                    hdrImporter.wrapModeU = TextureWrapMode.Repeat;
+                    hdrImporter.wrapModeV = TextureWrapMode.Clamp;
+                    hdrImporter.maxTextureSize = 4096;
+                    hdrImporter.SaveAndReimport();
+                }
+                var hdr = AssetDatabase.LoadAssetAtPath<Texture2D>(SkyHdriPath);
+                var pano = new Material(Shader.Find("Skybox/Panoramic"));
+                pano.SetTexture("_MainTex", hdr);
+                pano.SetFloat("_Mapping", 1f);       // Breiten-/Längengrad (360-Grad-Foto)
+                pano.SetFloat("_ImageType", 0f);     // 360 Grad
+                pano.SetFloat("_Rotation", 0f);
+                pano.SetFloat("_Exposure", 1f);
+                pano.EnableKeyword("_MAPPING_LATITUDE_LONGITUDE_LAYOUT");
+                pano.DisableKeyword("_MAPPING_6_FRAMES_LAYOUT");
+                AssetDatabase.CreateAsset(pano, skyPath);
+                return pano;
+            }
+
+            var sky = new Material(Shader.Find("Skybox/Procedural"));
+            sky.SetFloat("_SunDisk", 2f);
+            sky.DisableKeyword("_SUNDISK_NONE");
+            sky.DisableKeyword("_SUNDISK_SIMPLE");
+            sky.EnableKeyword("_SUNDISK_HIGH_QUALITY");
+            sky.SetFloat("_SunSize", 0.035f);
+            sky.SetFloat("_AtmosphereThickness", 0.85f);
+            sky.SetColor("_SkyTint", new Color(0.46f, 0.55f, 0.7f));
+            sky.SetFloat("_Exposure", 1.25f);
+            AssetDatabase.CreateAsset(sky, skyPath);
+            return sky;
         }
 
         // ---------------- Bereiche ----------------
@@ -305,7 +429,7 @@ namespace Project1v1.EditorTools
         /// <summary>Spawn: Schild vorne (keine Sicht von Spawn zu Spawn), Seitenwände, Ausgänge an den Ecken.</summary>
         private static void BuildSpawnArea()
         {
-            MBox("Spawn_Schild", new Vector3(0f, 2f, -30f), new Vector3(10f, 4f, 1f), s_Concrete);
+            MBox("Spawn_Schild", new Vector3(0f, 2f, -30f), new Vector3(10f, 4f, 1f), s_Stone);
             MDeco("Spawn_Schild_Streifen", new Vector3(0f, 3.6f, -30f), new Vector3(10.04f, 0.15f, 1.04f), s_TeamBlueGlow, s_TeamRedGlow);
             MBox("Spawn_Seite_L", new Vector3(-9f, 1.5f, -34f), new Vector3(0.8f, 3f, 8f), s_TeamBlue, s_TeamRed);
             MBox("Spawn_Seite_R", new Vector3(9f, 1.5f, -34f), new Vector3(0.8f, 3f, 8f), s_TeamBlue, s_TeamRed);
@@ -332,7 +456,7 @@ namespace Project1v1.EditorTools
             MRamp("Schanze", new Vector3(-12f, 0f, -26f), Vector3.forward, 4f, 1f, 3f);
 
             // Kiste an der Außenwand: bricht die lange Sniper-Linie entlang der Wand.
-            MBox("Wand_Kiste", new Vector3(-24f, 1f, -2f), new Vector3(2.5f, 2f, 2.5f), s_Crate);
+            MCrate("Wand_Kiste", new Vector3(-24f, 1f, -2f), new Vector3(2.5f, 2f, 2.5f));
         }
 
         /// <summary>Rechte Seite: Hochplattform mit Tunnel, Treppenrampe vom Spawn, lange Slide-Rampe zur Mitte.</summary>
@@ -340,9 +464,9 @@ namespace Project1v1.EditorTools
         {
             const float x = 18.5f, top = 3.5f;
             // Plattform aus drei Teilen, damit quer ein Duck-Tunnel (1,4 m hoch) durchgeht.
-            MBox("Hochplattform_Hinten", new Vector3(x, top / 2f, -27.25f), new Vector3(9f, top, 3.5f), s_Concrete);
-            MBox("Hochplattform_Vorne", new Vector3(x, top / 2f, -20.75f), new Vector3(9f, top, 3.5f), s_Concrete);
-            MBox("Hochplattform_Tunneldecke", new Vector3(x, 1.4f + (top - 1.4f) / 2f, -24f), new Vector3(9f, top - 1.4f, 3f), s_Concrete);
+            MBox("Hochplattform_Hinten", new Vector3(x, top / 2f, -27.25f), new Vector3(9f, top, 3.5f), s_Stone);
+            MBox("Hochplattform_Vorne", new Vector3(x, top / 2f, -20.75f), new Vector3(9f, top, 3.5f), s_Stone);
+            MBox("Hochplattform_Tunneldecke", new Vector3(x, 1.4f + (top - 1.4f) / 2f, -24f), new Vector3(9f, top - 1.4f, 3f), s_Stone);
             MDeco("Tunnel_Licht", new Vector3(x, 1.38f, -24f), new Vector3(8.6f, 0.04f, 0.2f), s_Neon, s_Neon);
             MDeco("Hochplattform_Kante", new Vector3(x, top - 0.1f, -24f), new Vector3(9.04f, 0.15f, 10.04f), s_TeamBlueGlow, s_TeamRedGlow);
 
@@ -352,16 +476,16 @@ namespace Project1v1.EditorTools
 
             // Deckung oben: Geländer zur Mitte hin und eine Kiste.
             MBox("Hochplattform_Gelaender", new Vector3(14.3f, top + 0.6f, -24f), new Vector3(0.6f, 1.2f, 6f), s_Metal);
-            MBox("Hochplattform_Kiste", new Vector3(21.5f, top + 0.75f, -27.5f), new Vector3(1.5f, 1.5f, 1.5f), s_Crate);
+            MCrate("Hochplattform_Kiste", new Vector3(21.5f, top + 0.75f, -27.5f), new Vector3(1.5f, 1.5f, 1.5f));
         }
 
         /// <summary>Mitte: Block mit Rampen von beiden Seiten, Duck-Tunnel quer durch, Deckung oben.</summary>
         private static void BuildCenter()
         {
             const float top = 2.5f;
-            MBox("Mittelblock", new Vector3(0f, top / 2f, -3.25f), new Vector3(10f, top, 3.5f), s_Concrete);
+            MBox("Mittelblock", new Vector3(0f, top / 2f, -3.25f), new Vector3(10f, top, 3.5f), s_Stone);
             MDeco("Mittelblock_Kante", new Vector3(0f, top - 0.1f, -3.25f), new Vector3(10.04f, 0.15f, 3.54f), s_TeamBlueGlow, s_TeamRedGlow);
-            Box(s_Center, "Mittelblock_Tunneldecke", new Vector3(0f, 1.4f + (top - 1.4f) / 2f, 0f), new Vector3(10f, top - 1.4f, 3f), s_Concrete);
+            Box(s_Center, "Mittelblock_Tunneldecke", new Vector3(0f, 1.4f + (top - 1.4f) / 2f, 0f), new Vector3(10f, top - 1.4f, 3f), s_Stone);
             Deco(s_Center, "Mitte_Tunnel_Licht", new Vector3(0f, 1.38f, 0f), new Vector3(9.6f, 0.04f, 0.2f), s_Neon);
 
             MRamp("Mitte_Rampe", new Vector3(0f, 0f, -15f), Vector3.forward, 10f, top, 6f);
@@ -392,8 +516,15 @@ namespace Project1v1.EditorTools
             WallrunWall("Saeule_Rechts", new Vector3(12.5f, 3f, -14f), new Vector3(1.5f, 6f, 1.5f));
 
             // Kistenstapel (groß + klein, mit Crouch-Jump erreichbar).
-            MBox("Kiste_Gross", new Vector3(-8f, 1f, -12f), new Vector3(2f, 2f, 2f), s_Crate);
-            MBox("Kiste_Klein", new Vector3(-9.6f, 0.6f, -10.4f), new Vector3(1.2f, 1.2f, 1.2f), s_Crate);
+            MCrate("Kiste_Gross", new Vector3(-8f, 1f, -12f), new Vector3(2f, 2f, 2f));
+            MCrate("Kiste_Klein", new Vector3(-9.6f, 0.6f, -10.4f), new Vector3(1.2f, 1.2f, 1.2f));
+
+            // Fässer (Modell von Poly Haven) als kleine Deckung und Deko.
+            MBarrel("Fass_Spawn_1", new Vector3(12.6f, 0f, -36.5f));
+            MBarrel("Fass_Spawn_2", new Vector3(13.4f, 0f, -35.6f));
+            MBarrel("Fass_Korridor", new Vector3(-23.6f, 0f, -9.5f));
+            MBarrel("Fass_Mitte", new Vector3(4.3f, 0f, -14.2f));
+            MBarrel("Fass_Plattform", new Vector3(13.2f, 0f, -31.5f));
 
             // Niedrige Deckungen (zum Ducken oder Drüberspringen).
             MBox("Deckung_Rechts", new Vector3(8f, 0.75f, -11f), new Vector3(3f, 1.5f, 1.5f), s_Concrete);
@@ -407,10 +538,81 @@ namespace Project1v1.EditorTools
 
         private static Vector3 Mirror(Vector3 p) => new Vector3(-p.x, p.y, -p.z);
 
-        private static void MBox(string name, Vector3 center, Vector3 size, Material south, Material north = null)
+        private static (GameObject south, GameObject north) MBox(string name, Vector3 center, Vector3 size, Material south, Material north = null)
         {
-            Box(s_South, name + "_S", center, size, south);
-            Box(s_North, name + "_N", Mirror(center), size, north ?? south);
+            return (Box(s_South, name + "_S", center, size, south),
+                    Box(s_North, name + "_N", Mirror(center), size, north ?? south));
+        }
+
+        /// <summary>Kiste: Kollision ist ein Block, sichtbar ist das Holzkisten-Modell (falls vorhanden).</summary>
+        private static void MCrate(string name, Vector3 center, Vector3 size)
+        {
+            var (south, north) = MBox(name, center, size, s_Crate);
+            ReplaceWithModel(south, CrateModelPath, s_CrateModel, new Vector3(0f, (name.Length % 4) * 90f, 0f));
+            ReplaceWithModel(north, CrateModelPath, s_CrateModel, new Vector3(0f, ((name.Length + 1) % 4) * 90f, 0f));
+        }
+
+        /// <summary>Fass (ca. 0,6 m breit, 0,9 m hoch) mit Block-Kollision.</summary>
+        private static void MBarrel(string name, Vector3 groundPos)
+        {
+            var size = new Vector3(0.62f, 0.9f, 0.62f);
+            var center = groundPos + Vector3.up * (size.y / 2f);
+            var (south, north) = MBox(name, center, size, s_Metal);
+            ReplaceWithModel(south, BarrelModelPath, s_BarrelModel, new Vector3(0f, 25f, 0f));
+            ReplaceWithModel(north, BarrelModelPath, s_BarrelModel, new Vector3(0f, 205f, 0f));
+        }
+
+        /// <summary>
+        /// Blendet den Block aus (Kollision bleibt) und setzt das Modell genau in seine Größe.
+        /// Fehlt das Modell, bleibt einfach der Block sichtbar.
+        /// </summary>
+        private static void ReplaceWithModel(GameObject box, string modelPath, Material mat, Vector3 euler)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+            if (prefab == null || mat == null) return;
+
+            var model = (GameObject)Object.Instantiate(prefab);
+            model.name = "Modell";
+            foreach (var c in model.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+
+            // Hülle: nicht gedreht, wird auf die Blockgröße skaliert. Das Modell darin darf gedreht sein.
+            var pivot = new GameObject(box.name + "_Modell");
+            model.transform.SetParent(pivot.transform, false);
+            model.transform.localRotation = Quaternion.Euler(euler);
+            var bounds = ModelBounds(model);
+            // Liegt das Fass auf der Seite (Y nicht die längste Achse), aufrichten.
+            if (modelPath == BarrelModelPath && bounds.size.y < Mathf.Max(bounds.size.x, bounds.size.z) * 0.9f)
+            {
+                model.transform.localRotation = Quaternion.Euler(-90f, euler.y, 0f);
+                bounds = ModelBounds(model);
+            }
+            // Modell in die Mitte der Hülle schieben, dann Hülle auf Blockgröße bringen.
+            model.transform.localPosition -= bounds.center;
+            Vector3 target = box.transform.localScale;
+            pivot.transform.localScale = new Vector3(target.x / Mathf.Max(bounds.size.x, 0.001f),
+                                                     target.y / Mathf.Max(bounds.size.y, 0.001f),
+                                                     target.z / Mathf.Max(bounds.size.z, 0.001f));
+            pivot.transform.position = box.transform.position;
+            model = pivot;
+
+            foreach (var r in model.GetComponentsInChildren<Renderer>())
+            {
+                var mats = new Material[r.sharedMaterials.Length];
+                for (int i = 0; i < mats.Length; i++) mats[i] = mat;
+                r.sharedMaterials = mats;
+            }
+            foreach (var t in model.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = true;
+            model.transform.SetParent(box.transform.parent, true);
+            box.GetComponent<MeshRenderer>().enabled = false;
+        }
+
+        private static Bounds ModelBounds(GameObject go)
+        {
+            var renderers = go.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return new Bounds(go.transform.position, Vector3.one);
+            var b = renderers[0].bounds;
+            foreach (var r in renderers) b.Encapsulate(r.bounds);
+            return b;
         }
 
         private static void MDeco(string name, Vector3 center, Vector3 size, Material south, Material north)
@@ -485,7 +687,9 @@ namespace Project1v1.EditorTools
         {
             var box = Box(parent, name, center, size, mat);
             Object.DestroyImmediate(box.GetComponent<Collider>());
-            box.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            var renderer = box.GetComponent<MeshRenderer>();
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveGI = ReceiveGI.LightProbes; // Streifen, Häuser usw. brauchen keinen Platz in den Lightmaps
         }
 
         /// <summary>
@@ -532,44 +736,86 @@ namespace Project1v1.EditorTools
 
         private static void CreateMaterials()
         {
-            // Alte, einfache Texturen der ersten Version entfernen.
-            AssetDatabase.DeleteAsset(MaterialFolder + "/Arena_Kacheln.png");
-            AssetDatabase.DeleteAsset(MaterialFolder + "/Arena_Beton.png");
+            // Echte PBR-Texturen (Foto-Scans, CC0) von Poly Haven, liegen unter Assets/_Project/Art/Arena.
+            var paving = LoadPbr("precast_stone_paving");
+            var plaster = LoadPbr("plaster_grey_04");
+            var sandstone = LoadPbr("large_sandstone_blocks_01");
+            var concrete = LoadPbr("concrete_floor_worn_001");
+            var corrugated = LoadPbr("corrugated_iron_03");
+            var tread = LoadPbr("metal_plate");
+            var rusty = LoadPbr("rusty_metal_02");
+            var crate = LoadPbr("wooden_crate_02", CrateModelPath);
+            var barrel = LoadPbr("barrel_03", BarrelModelPath);
 
-            // Texturen: Graustufen-Farbe + Normal Map (Relief). Die Farbe kommt vom Material.
-            var concrete = MakeTextureSet("Arena_Tex_Beton", 512, ConcreteSample, 3f);
-            var tiles = MakeTextureSet("Arena_Tex_Boden", 512, FloorSample, 3f);
-            var metal = MakeTextureSet("Arena_Tex_Metall", 512, MetalSample, 2.5f);
-            var wood = MakeTextureSet("Arena_Tex_Holz", 512, WoodSample, 4f);
-            var tread = MakeTextureSet("Arena_Tex_Riffelblech", 256, TreadSample, 5f);
-
-            // Kachelung in "Wiederholungen pro Meter" (die Meshes haben Welt-UVs in Metern).
-            const float concreteRep = 1f / 2f, floorRep = 1f / 4f, metalRep = 1f / 2f, woodRep = 1f, treadRep = 1f / 0.5f;
-
-            s_Floor = GetMaterial("Arena_Boden", new Color(0.46f, 0.48f, 0.52f), 0.35f, tiles, floorRep);
-            s_Concrete = GetMaterial("Arena_Beton", new Color(0.8f, 0.79f, 0.76f), 0.12f, concrete, concreteRep);
-            s_ConcreteDark = GetMaterial("Arena_Beton_Dunkel", new Color(0.36f, 0.37f, 0.4f), 0.2f, concrete, concreteRep);
-            s_WallrunWall = GetMaterial("Arena_Wallrun_Wand", new Color(0.44f, 0.5f, 0.6f), 0.35f, metal, metalRep, metallic: 0.3f);
-            s_Ramp = GetMaterial("Arena_Rampe", new Color(0.95f, 0.52f, 0.16f), 0.45f, tread, treadRep, metallic: 0.2f);
-            s_Crate = GetMaterial("Arena_Kiste", new Color(0.72f, 0.53f, 0.34f), 0.18f, wood, woodRep);
-            s_Metal = GetMaterial("Arena_Metall", new Color(0.3f, 0.32f, 0.35f), 0.6f, metal, metalRep, metallic: 0.85f);
-            s_Cap = GetMaterial("Arena_Leiste_Gelb", new Color(1f, 0.8f, 0.15f), 0.4f, null, 1f, emission: new Color(1f, 0.75f, 0.1f) * 0.6f);
-            s_Neon = GetMaterial("Arena_Neon_Cyan", new Color(0.3f, 0.95f, 1f), 0.5f, null, 1f, emission: new Color(0.2f, 0.9f, 1f) * 3f);
-            s_CenterLine = GetMaterial("Arena_Mittellinie", Color.white, 0.5f, null, 1f, emission: Color.white * 1.5f);
-            s_TeamBlue = GetMaterial("Arena_Team_Blau", new Color(0.24f, 0.42f, 0.88f), 0.3f, concrete, concreteRep);
-            s_TeamRed = GetMaterial("Arena_Team_Rot", new Color(0.88f, 0.27f, 0.23f), 0.3f, concrete, concreteRep);
-            s_TeamBlueGlow = GetMaterial("Arena_Team_Blau_Leuchten", new Color(0.3f, 0.55f, 1f), 0.5f, null, 1f, emission: new Color(0.2f, 0.45f, 1f) * 3f);
-            s_TeamRedGlow = GetMaterial("Arena_Team_Rot_Leuchten", new Color(1f, 0.35f, 0.3f), 0.5f, null, 1f, emission: new Color(1f, 0.25f, 0.2f) * 3f);
-            s_TeamBlueFloor = GetMaterial("Arena_Team_Blau_Boden", new Color(0.26f, 0.36f, 0.62f), 0.4f, tiles, floorRep);
-            s_TeamRedFloor = GetMaterial("Arena_Team_Rot_Boden", new Color(0.62f, 0.27f, 0.24f), 0.4f, tiles, floorRep);
-            s_Skyline = GetMaterial("Arena_Hochhaus", new Color(0.5f, 0.54f, 0.6f), 0.3f, concrete, 1f / 6f);
-            s_Lamp = GetMaterial("Arena_Lampe", new Color(1f, 0.95f, 0.85f), 0.5f, null, 1f, emission: new Color(1f, 0.9f, 0.75f) * 4f);
-            s_OuterGround = GetMaterial("Arena_Aussenboden", new Color(0.3f, 0.31f, 0.33f), 0.15f, concrete, 1f / 8f);
+            // Zahlen = Größe der Textur in Metern (aus den Angaben von Poly Haven), damit alles maßstabsgetreu ist.
+            s_Floor = GetMaterial("Arena_Boden", new Color(1f, 0.96f, 0.9f), 1f, paving, 2.24f);
+            s_Concrete = GetMaterial("Arena_Beton", new Color(0.98f, 0.9f, 0.78f), 0.9f, plaster, 1.5f);
+            s_Stone = GetMaterial("Arena_Sandstein", new Color(1f, 0.95f, 0.86f), 0.9f, sandstone, 3f);
+            s_ConcreteDark = GetMaterial("Arena_Beton_Dunkel", new Color(0.62f, 0.6f, 0.58f), 1f, concrete, 3f);
+            s_WallrunWall = GetMaterial("Arena_Wallrun_Wand", new Color(0.62f, 0.74f, 0.9f), 1f, corrugated, 2f);
+            s_Ramp = GetMaterial("Arena_Rampe", new Color(1f, 0.78f, 0.55f), 1f, tread, 1f);
+            s_Metal = GetMaterial("Arena_Metall", new Color(0.55f, 0.56f, 0.58f), 1f, rusty, 1f);
+            s_Crate = GetMaterial("Arena_Kiste", Color.white, 1f, crate, 1.5f);
+            s_CrateModel = GetMaterial("Arena_Kiste_Modell", Color.white, 1f, crate, 0f);
+            s_BarrelModel = GetMaterial("Arena_Fass_Modell", Color.white, 1f, barrel, 0f);
+            s_Cap = GetMaterial("Arena_Leiste_Gelb", new Color(1f, 0.8f, 0.15f), 0.4f, null, 0f, emission: new Color(1f, 0.75f, 0.1f) * 0.6f);
+            s_Neon = GetMaterial("Arena_Neon_Cyan", new Color(0.3f, 0.95f, 1f), 0.5f, null, 0f, emission: new Color(0.2f, 0.9f, 1f) * 3f);
+            s_CenterLine = GetMaterial("Arena_Mittellinie", Color.white, 0.5f, null, 0f, emission: Color.white * 1.2f);
+            s_TeamBlue = GetMaterial("Arena_Team_Blau", new Color(0.45f, 0.6f, 1f), 0.9f, plaster, 1.5f);
+            s_TeamRed = GetMaterial("Arena_Team_Rot", new Color(1f, 0.5f, 0.42f), 0.9f, plaster, 1.5f);
+            s_TeamBlueGlow = GetMaterial("Arena_Team_Blau_Leuchten", new Color(0.3f, 0.55f, 1f), 0.5f, null, 0f, emission: new Color(0.2f, 0.45f, 1f) * 3f);
+            s_TeamRedGlow = GetMaterial("Arena_Team_Rot_Leuchten", new Color(1f, 0.35f, 0.3f), 0.5f, null, 0f, emission: new Color(1f, 0.25f, 0.2f) * 3f);
+            s_TeamBlueFloor = GetMaterial("Arena_Team_Blau_Boden", new Color(0.62f, 0.72f, 1f), 1f, paving, 2.24f);
+            s_TeamRedFloor = GetMaterial("Arena_Team_Rot_Boden", new Color(1f, 0.7f, 0.64f), 1f, paving, 2.24f);
+            s_Skyline = GetMaterial("Arena_Hochhaus", new Color(0.85f, 0.82f, 0.78f), 0.8f, plaster, 8f);
+            s_Lamp = GetMaterial("Arena_Lampe", new Color(1f, 0.95f, 0.85f), 0.5f, null, 0f, emission: new Color(1f, 0.9f, 0.75f) * 4f);
+            s_OuterGround = GetMaterial("Arena_Aussenboden", new Color(0.8f, 0.76f, 0.7f), 1f, concrete, 6f);
             AssetDatabase.SaveAssets();
         }
 
-        private static Material GetMaterial(string name, Color color, float smoothness, (Texture2D albedo, Texture2D normal)? textures,
-                                            float repeatsPerMeter, float metallic = 0f, Color? emission = null)
+        private struct Pbr
+        {
+            public Texture2D albedo, normal, mask;
+        }
+
+        /// <summary>
+        /// Lädt Farbe, Normal Map und Maske (R = Metall, G = Verdeckung/AO, A = Glätte) eines Materials
+        /// und stellt die Import-Einstellungen richtig ein. Ohne Dateien: null (dann einfarbig).
+        /// </summary>
+        private static Pbr? LoadPbr(string name, string modelPath = null)
+        {
+            string dir = modelPath != null ? Path.GetDirectoryName(modelPath).Replace('\\', '/') : $"{ArtFolder}/Textures/{name}";
+            string basePath = $"{dir}/{name}";
+            var albedo = PrepareTexture(basePath + "_albedo.jpg", TextureImporterType.Default, true);
+            if (albedo == null) return null;
+            return new Pbr
+            {
+                albedo = albedo,
+                normal = PrepareTexture(basePath + "_normal.jpg", TextureImporterType.NormalMap, false),
+                mask = PrepareTexture(basePath + "_mask.png", TextureImporterType.Default, false),
+            };
+        }
+
+        private static Texture2D PrepareTexture(string path, TextureImporterType type, bool sRGB)
+        {
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null) return null;
+            if (importer.textureType != type || importer.sRGBTexture != sRGB || importer.anisoLevel != 8 ||
+                importer.wrapMode != TextureWrapMode.Repeat)
+            {
+                importer.textureType = type;
+                importer.sRGBTexture = sRGB;
+                importer.anisoLevel = 8;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.mipmapEnabled = true;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <param name="tileMeters">Wie viele Meter eine Texturkachel abdeckt. 0 = Modell-UVs (keine Welt-UVs).</param>
+        private static Material GetMaterial(string name, Color color, float smoothness, Pbr? textures,
+                                            float tileMeters, float metallic = 0f, Color? emission = null)
         {
             string path = $"{MaterialFolder}/{name}.mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -580,219 +826,58 @@ namespace Project1v1.EditorTools
                 AssetDatabase.CreateAsset(mat, path);
             }
             mat.color = color;
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            float repeats = tileMeters > 0f ? 1f / tileMeters : 1f;
             mat.mainTexture = textures?.albedo;
-            mat.mainTextureScale = new Vector2(repeatsPerMeter, repeatsPerMeter);
-            if (textures.HasValue && mat.HasProperty("_BumpMap"))
-            {
-                mat.SetTexture("_BumpMap", textures.Value.normal);
-                mat.SetTextureScale("_BumpMap", new Vector2(repeatsPerMeter, repeatsPerMeter));
-                mat.SetFloat("_BumpScale", 1f);
-                mat.EnableKeyword("_NORMALMAP");
-            }
-            else
-            {
-                if (mat.HasProperty("_BumpMap")) mat.SetTexture("_BumpMap", null);
-                mat.DisableKeyword("_NORMALMAP");
-            }
+            mat.mainTextureScale = new Vector2(repeats, repeats);
+
+            // Normal Map
+            var normal = textures?.normal;
+            mat.SetTexture("_BumpMap", normal);
+            mat.SetFloat("_BumpScale", 1f);
+            SetKeyword(mat, "_NORMALMAP", normal != null);
+
+            // Maske: Metall (R), Verdeckung (G), Glätte (A). _Smoothness skaliert dann die Glätte aus der Maske.
+            var mask = textures?.mask;
+            mat.SetTexture("_MetallicGlossMap", mask);
+            mat.SetTexture("_OcclusionMap", mask);
+            mat.SetFloat("_OcclusionStrength", 1f);
+            SetKeyword(mat, "_METALLICSPECGLOSSMAP", mask != null);
+            SetKeyword(mat, "_OCCLUSIONMAP", mask != null);
+            mat.SetFloat("_Smoothness", smoothness);
+            mat.SetFloat("_Metallic", metallic);
+
             if (emission.HasValue)
             {
-                mat.EnableKeyword("_EMISSION");
                 mat.SetColor("_EmissionColor", emission.Value);
-                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.BakedEmissive;
             }
             else
             {
-                mat.DisableKeyword("_EMISSION");
                 mat.SetColor("_EmissionColor", Color.black);
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
             }
+            SetKeyword(mat, "_EMISSION", emission.HasValue);
             EditorUtility.SetDirty(mat);
             return mat;
         }
 
-        // ---------------- Texturen per Formel ----------------
-        // Jede Formel liefert für (u, v) im Bereich 0..1 eine Höhe (Relief) und eine Helligkeit.
-        // Alle Muster wiederholen sich nahtlos.
-
-        private delegate void Sampler(float u, float v, out float height, out float albedo);
-
-        /// <summary>Erzeugt Farb-Textur und Normal Map und speichert beide als PNG im Projekt.</summary>
-        private static (Texture2D albedo, Texture2D normal) MakeTextureSet(string name, int size, Sampler sample, float bump)
+        private static void SetKeyword(Material mat, string keyword, bool on)
         {
-            var heights = new float[size * size];
-            var albedo = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
+            if (on) mat.EnableKeyword(keyword);
+            else mat.DisableKeyword(keyword);
+        }
+
+        /// <summary>FBX-Modelle: keine eigenen Materialien, Lightmap-UVs erzeugen (für gebackenes Licht).</summary>
+        private static void PrepareModel(string path)
+        {
+            var importer = AssetImporter.GetAtPath(path) as ModelImporter;
+            if (importer == null) return;
+            if (importer.materialImportMode != ModelImporterMaterialImportMode.None || !importer.generateSecondaryUV)
             {
-                sample((x + 0.5f) / size, (y + 0.5f) / size, out float h, out float a);
-                heights[y * size + x] = h;
-                byte b = (byte)(Mathf.Clamp01(a) * 255f);
-                albedo[y * size + x] = new Color32(b, b, b, 255);
-            }
-
-            var normal = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                float dx = heights[y * size + (x + 1) % size] - heights[y * size + (x + size - 1) % size];
-                float dy = heights[((y + 1) % size) * size + x] - heights[((y + size - 1) % size) * size + x];
-                var n = new Vector3(-dx * bump * size / 64f, -dy * bump * size / 64f, 1f).normalized;
-                normal[y * size + x] = new Color32((byte)((n.x * 0.5f + 0.5f) * 255f), (byte)((n.y * 0.5f + 0.5f) * 255f),
-                                                   (byte)((n.z * 0.5f + 0.5f) * 255f), 255);
-            }
-
-            var albedoTex = SavePng($"{MaterialFolder}/{name}.png", size, albedo, false);
-            var normalTex = SavePng($"{MaterialFolder}/{name}_Normal.png", size, normal, true);
-            return (albedoTex, normalTex);
-        }
-
-        private static Texture2D SavePng(string path, int size, Color32[] pixels, bool isNormalMap)
-        {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            tex.SetPixels32(pixels);
-            tex.Apply();
-            File.WriteAllBytes(path, tex.EncodeToPNG());
-            Object.DestroyImmediate(tex);
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-
-            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
-            importer.textureType = isNormalMap ? TextureImporterType.NormalMap : TextureImporterType.Default;
-            importer.wrapMode = TextureWrapMode.Repeat;
-            importer.anisoLevel = 8;
-            importer.mipmapEnabled = true;
-            importer.SaveAndReimport();
-            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-        }
-
-        /// <summary>Beton-Schalung (2 x 2 m): Platten 2 m x 1 m, Fugen, Ankerlöcher, Flecken.</summary>
-        private static void ConcreteSample(float u, float v, out float height, out float albedo)
-        {
-            float mu = u * 2f, mv = v * 2f;                       // in Metern
-            float seamV = Mathf.Abs(mv - Mathf.Round(mv));        // waagrechte Fugen alle 1 m
-            float seamU = Mathf.Min(u, 1f - u) * 2f;              // senkrechte Fuge alle 2 m
-            float seam = Mathf.Min(seamU, seamV);
-            float groove = 1f - Smooth(0.006f, 0.016f, seam);
-
-            // Ankerlöcher im 50-cm-Raster
-            float hx = mu * 2f, hy = mv * 2f;
-            float dx = (hx - Mathf.Floor(hx) - 0.5f) * 0.5f, dy = (hy - Mathf.Floor(hy) - 0.5f) * 0.5f;
-            float dist = Mathf.Sqrt(dx * dx + dy * dy);
-            float hole = 1f - Smooth(0.012f, 0.02f, dist);
-
-            float fine = Fbm(u, v, 24, 4, 1);
-            float blotch = Fbm(u, v, 3, 4, 2);
-            float streak = Fbm(u, v, 2, 3, 3, 4, 1);             // senkrechte Wasserläufe
-            height = 0.5f + (fine - 0.5f) * 0.1f - groove * 0.5f - hole * 0.6f;
-            albedo = 0.84f + (blotch - 0.5f) * 0.22f + (fine - 0.5f) * 0.12f - Mathf.Max(0f, streak - 0.55f) * 0.35f
-                     - groove * 0.25f - hole * 0.45f;
-        }
-
-        /// <summary>Bodenplatten (4 x 4 m Textur, Platten 2 x 2 m) mit Fasen, Korn und leicht unterschiedlichen Platten.</summary>
-        private static void FloorSample(float u, float v, out float height, out float albedo)
-        {
-            float mu = u * 2f, mv = v * 2f;                       // Plattenraster
-            float eu = Mathf.Abs(mu - Mathf.Round(mu)) * 2f, ev = Mathf.Abs(mv - Mathf.Round(mv)) * 2f; // Abstand zur Fuge in m
-            float edge = Mathf.Min(eu, ev);
-            float bevel = Smooth(0.008f, 0.04f, edge);
-            int tile = (int)Mathf.Floor(mu) + (int)Mathf.Floor(mv) * 7;
-            float tileShade = (Hash(tile, 3) - 0.5f) * 0.08f;
-
-            float fine = Fbm(u, v, 48, 3, 5);
-            float mottle = Fbm(u, v, 6, 4, 6);
-            float scuff = Fbm(u, v, 12, 3, 7);
-            height = 0.5f * bevel + (fine - 0.5f) * 0.08f;
-            albedo = 0.8f + tileShade + (mottle - 0.5f) * 0.18f + (fine - 0.5f) * 0.1f
-                     - Mathf.Max(0f, scuff - 0.6f) * 0.5f - (1f - bevel) * 0.35f;
-        }
-
-        /// <summary>Metallplatten (2 x 2 m): gebürstet, Platten 1 x 1 m, Nieten in den Ecken.</summary>
-        private static void MetalSample(float u, float v, out float height, out float albedo)
-        {
-            float mu = u * 2f, mv = v * 2f;
-            float eu = Mathf.Abs(mu - Mathf.Round(mu)), ev = Mathf.Abs(mv - Mathf.Round(mv));
-            float seam = 1f - Smooth(0.004f, 0.01f, Mathf.Min(eu, ev));
-            float ru = Mathf.Abs(eu - 0.05f), rv = Mathf.Abs(ev - 0.05f);
-            float rivet = 1f - Smooth(0.008f, 0.014f, Mathf.Sqrt(ru * ru + rv * rv));
-            float brushed = Fbm(u, v, 2, 3, 11, 1, 48);           // feine Längsstreifen
-            float wear = Fbm(u, v, 5, 4, 12);
-            height = 0.5f + (brushed - 0.5f) * 0.05f - seam * 0.5f + rivet * 0.4f;
-            albedo = 0.78f + (brushed - 0.5f) * 0.25f + (wear - 0.5f) * 0.18f - seam * 0.35f + rivet * 0.1f;
-        }
-
-        /// <summary>Holzbretter (1 x 1 m): 5 Bretter, Maserung, dunkle Fugen.</summary>
-        private static void WoodSample(float u, float v, out float height, out float albedo)
-        {
-            float pv = v * 5f;
-            int plank = (int)Mathf.Floor(pv);
-            float inPlank = pv - plank;
-            float gap = 1f - Smooth(0.02f, 0.06f, Mathf.Min(inPlank, 1f - inPlank));
-            float shift = Hash(plank, 21);
-            float grain = Fbm(u + shift, v, 3, 4, 22, 1, 40);
-            float rings = Mathf.Sin((grain * 18f + u * 4f) * Mathf.PI) * 0.5f + 0.5f;
-            float plankShade = (Hash(plank, 23) - 0.5f) * 0.2f;
-            height = 0.5f + rings * 0.06f - gap * 0.6f;
-            albedo = 0.72f + plankShade + (grain - 0.5f) * 0.3f + rings * 0.08f - gap * 0.5f;
-        }
-
-        /// <summary>Riffelblech (0,5 x 0,5 m): erhabene Rauten im Wechsel, abgenutzte Farbe.</summary>
-        private static void TreadSample(float u, float v, out float height, out float albedo)
-        {
-            float cu = u * 8f, cv = v * 8f;
-            int iu = (int)Mathf.Floor(cu), iv = (int)Mathf.Floor(cv);
-            float fu = cu - iu - 0.5f, fv = cv - iv - 0.5f;
-            bool flip = ((iu + iv) & 1) == 0;
-            // Längliche, schräge Raute, abwechselnd um 90 Grad gedreht.
-            float along = flip ? Mathf.Abs(fu + fv) : Mathf.Abs(fu - fv);
-            float across = flip ? Mathf.Abs(fu - fv) : Mathf.Abs(fu + fv);
-            float d = across * 1.7f + along * 0.45f;
-            float bumpShape = 1f - Smooth(0.25f, 0.33f, d);
-            float wear = Fbm(u, v, 4, 4, 31);
-            height = bumpShape * 0.8f;
-            albedo = 0.8f + (wear - 0.5f) * 0.25f + bumpShape * Mathf.Max(0f, wear - 0.4f) * 0.4f;
-        }
-
-        private static float Smooth(float a, float b, float x)
-        {
-            float t = Mathf.Clamp01((x - a) / (b - a));
-            return t * t * (3f - 2f * t);
-        }
-
-        /// <summary>Nahtlos wiederholendes Rauschen mit mehreren Ebenen (Perioden px/py je Richtung).</summary>
-        private static float Fbm(float u, float v, int period, int octaves, int seed, int stretchX = 1, int stretchY = 1)
-        {
-            float sum = 0f, amp = 0.5f, norm = 0f;
-            int px = period * stretchX, py = period * stretchY;
-            for (int o = 0; o < octaves; o++)
-            {
-                sum += ValueNoise(u * px, v * py, px, py, seed + o * 17) * amp;
-                norm += amp;
-                amp *= 0.5f;
-                px *= 2;
-                py *= 2;
-            }
-            return sum / norm;
-        }
-
-        private static float ValueNoise(float x, float y, int px, int py, int seed)
-        {
-            int x0 = (int)Mathf.Floor(x), y0 = (int)Mathf.Floor(y);
-            float fx = x - x0, fy = y - y0;
-            fx = fx * fx * (3f - 2f * fx);
-            fy = fy * fy * (3f - 2f * fy);
-            float Corner(int cx, int cy) => Hash(((cx % px) + px) % px + (((cy % py) + py) % py) * 4099, seed);
-            float a = Mathf.Lerp(Corner(x0, y0), Corner(x0 + 1, y0), fx);
-            float b = Mathf.Lerp(Corner(x0, y0 + 1), Corner(x0 + 1, y0 + 1), fx);
-            return Mathf.Lerp(a, b, fy);
-        }
-
-        private static float Hash(int x, int y)
-        {
-            unchecked
-            {
-                uint h = (uint)(x * 374761393 + y * 668265263);
-                h = (h ^ (h >> 13)) * 1274126177u;
-                return (h ^ (h >> 16)) / (float)uint.MaxValue;
+                importer.materialImportMode = ModelImporterMaterialImportMode.None;
+                importer.generateSecondaryUV = true;
+                importer.importAnimation = false;
+                importer.SaveAndReimport();
             }
         }
 
@@ -845,6 +930,7 @@ namespace Project1v1.EditorTools
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateTangents();
             mesh.RecalculateBounds();
+            Unwrapping.GenerateSecondaryUVSet(mesh); // Lightmap-UVs für gebackenes Licht
             AssetDatabase.AddObjectToAsset(mesh, s_MeshContainer);
             s_MeshCache[key] = mesh;
             return mesh;
