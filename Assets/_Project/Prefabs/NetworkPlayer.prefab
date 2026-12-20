@@ -298,7 +298,7 @@ MonoBehaviour:
   SynchronizeTransform: 1
   m_InScenePlaced: 0
   ActiveSceneSynchronization: 0
-  SceneMigrationSynchronization: 0
+  SceneMigrationSynchronization: 1
   SpawnWithObservers: 1
   DontDestroyWithOwner: 0
   AutoObjectParentSync: 1
@@ -377,6 +377,19 @@ MonoBehaviour:
   bunnyhopSpeedGain: 0.8
   bunnyhopMaxSpeed: 13
   bunnyhopWindow: 0.15
+  slideMinStartSpeed: 8
+  slideBoost: 2.5
+  slideBoostMaxSpeed: 12.5
+  slideBoostCooldown: 1.5
+  slideDeceleration: 4
+  slideSteering: 70
+  slideEndSpeed: 4
+  enableWallrun: 1
+  wallRunMinSpeed: 5.5
+  wallRunSpeed: 9.5
+  wallRunMaxTime: 1.6
+  wallRunGravityScale: 0.2
+  wallJumpPush: 6.5
   jumpHeight: 1.15
   gravity: -22
   coyoteTime: 0.1
