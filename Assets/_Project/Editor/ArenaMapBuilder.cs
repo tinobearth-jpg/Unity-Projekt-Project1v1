@@ -63,16 +63,51 @@ namespace Project1v1.EditorTools
 
         private static GameObject s_South, s_North, s_Center;
 
+        /// <summary>Name eines Objekts, das nur die aktuelle Version der Arena hat (alte Szenen haben es nicht).</summary>
+        private const string VersionMarker = "Reflection_Probes";
+
         [MenuItem("Project1v1/1v1-Arena erstellen")]
         public static void Build()
         {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (!BuildScene()) return;
+
+            if (EditorUtility.DisplayDialog("Arena fertig",
+                    "Die Arena ist erstellt.\n\nJetzt noch das Licht in hoher Qualität backen? (Streulicht und weiche Schatten " +
+                    "wie in CS2. Dauert ein paar Minuten, den Fortschritt siehst du unten rechts.)",
+                    "Ja, Licht backen", "Später"))
+                BakeHighQuality();
+        }
+
+        /// <summary>Baut die Szene. Fehler werden als Fenster angezeigt statt still in der Konsole zu landen.</summary>
+        private static bool BuildScene()
+        {
+            try
+            {
+                return BuildSceneInternal();
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                EditorUtility.DisplayDialog("Fehler beim Erstellen der Arena",
+                    "Die Arena konnte nicht erstellt werden:\n\n" + e.Message +
+                    "\n\nBitte einen Screenshot der Konsole (rote Zeile anklicken) an Claude schicken.", "OK");
+                return false;
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+        }
+
+        private static bool BuildSceneInternal()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return false;
 
             if (File.Exists(ScenePath) &&
                 !EditorUtility.DisplayDialog("Arena existiert schon",
                     "Die Szene Arena1v1 wird neu erstellt (Änderungen daran gehen verloren). Fortfahren?",
                     "Ja, neu erstellen", "Abbrechen"))
-                return;
+                return false;
 
             Directory.CreateDirectory(Root + "/Scenes");
             Directory.CreateDirectory(MaterialFolder);
@@ -81,12 +116,14 @@ namespace Project1v1.EditorTools
             var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MultiplayerTestSceneBuilder.PrefabPath);
             if (playerPrefab == null) playerPrefab = MultiplayerTestSceneBuilder.BuildPlayerPrefab();
 
+            EditorUtility.DisplayProgressBar("1v1-Arena", "Texturen und Modelle vorbereiten ...", 0.1f);
             PrepareModel(CrateModelPath);
             PrepareModel(BarrelModelPath);
             CreateMaterials();
             CreateMeshContainer();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
+            EditorUtility.DisplayProgressBar("1v1-Arena", "Map bauen ...", 0.5f);
             SetupLightingAndCamera();
 
             var map = new GameObject("Arena_Duell");
@@ -130,6 +167,7 @@ namespace Project1v1.EditorTools
             AssetDatabase.SaveAssets();
             EditorSceneManager.SaveScene(scene, ScenePath);
 
+            EditorUtility.DisplayProgressBar("1v1-Arena", "Himmelslicht und Spiegelungen berechnen ...", 0.85f);
             // "Generate Lighting" ohne Lightmaps: berechnet nur Umgebungslicht vom Himmel und die Spiegelung
             // (Reflection Probe). Dauert nur ein paar Sekunden.
             if (Lightmapping.Bake())
@@ -140,6 +178,7 @@ namespace Project1v1.EditorTools
             AddToBuildSettings();
 
             Debug.Log("[Project1v1] 1v1-Arena erstellt: " + ScenePath + ". Play drücken und 'Host starten' klicken.");
+            return true;
         }
 
         // ---------------- Licht, Kamera, Nachbearbeitung ----------------
@@ -185,13 +224,7 @@ namespace Project1v1.EditorTools
             RenderSettings.fogEndDistance = 300f;
 
             // Lichteinstellungen: keine Lightmaps (schnell), nur Umgebung + Reflection Probe.
-            string lightingPath = MaterialFolder + "/Arena_Licht.lighting";
-            var lighting = AssetDatabase.LoadAssetAtPath<LightingSettings>(lightingPath);
-            if (lighting == null)
-            {
-                lighting = new LightingSettings();
-                AssetDatabase.CreateAsset(lighting, lightingPath);
-            }
+            var lighting = GetOrCreateLightingSettings();
             lighting.bakedGI = false;
             lighting.realtimeGI = false;
             lighting.autoGenerate = false;
@@ -251,6 +284,19 @@ namespace Project1v1.EditorTools
             volume.sharedProfile = profile;
         }
 
+        private static LightingSettings GetOrCreateLightingSettings()
+        {
+            string lightingPath = MaterialFolder + "/Arena_Licht.lighting";
+            var lighting = AssetDatabase.LoadAssetAtPath<LightingSettings>(lightingPath);
+            if (lighting == null)
+            {
+                Directory.CreateDirectory(MaterialFolder);
+                lighting = new LightingSettings { name = "Arena_Licht" };
+                AssetDatabase.CreateAsset(lighting, lightingPath);
+            }
+            return lighting;
+        }
+
         private static void AddReflectionProbe(GameObject parent, string name, Vector3 pos, Vector3 size, int importance)
         {
             var go = new GameObject(name);
@@ -288,18 +334,27 @@ namespace Project1v1.EditorTools
         [MenuItem("Project1v1/1v1-Arena: Licht backen (hohe Qualität)")]
         public static void BakeHighQuality()
         {
-            if (!File.Exists(ScenePath))
-            {
-                EditorUtility.DisplayDialog("Arena fehlt", "Zuerst 'Project1v1 > 1v1-Arena erstellen' ausführen.", "OK");
-                return;
-            }
-            if (EditorSceneManager.GetActiveScene().path != ScenePath)
+            if (File.Exists(ScenePath) && EditorSceneManager.GetActiveScene().path != ScenePath)
             {
                 if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
                 EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             }
 
-            var lighting = Lightmapping.lightingSettings;
+            // Alte Arena (oder gar keine)? Dann zuerst neu bauen, sonst fehlen Texturen, Himmel und Lichteinstellungen.
+            if (!File.Exists(ScenePath) || GameObject.Find(VersionMarker) == null)
+            {
+                if (!EditorUtility.DisplayDialog("Arena ist veraltet",
+                        "Die geöffnete Arena ist noch die alte Version. Sie wird jetzt neu erstellt, danach wird das Licht gebacken.",
+                        "OK", "Abbrechen"))
+                    return;
+                if (!BuildScene()) return;
+            }
+
+            if (!Lightmapping.TryGetLightingSettings(out var lighting) || lighting == null)
+            {
+                lighting = GetOrCreateLightingSettings();
+                Lightmapping.lightingSettings = lighting;
+            }
             lighting.bakedGI = true;
             lighting.realtimeGI = false;
             lighting.mixedBakeMode = MixedLightingMode.IndirectOnly;
