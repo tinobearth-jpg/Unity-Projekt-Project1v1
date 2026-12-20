@@ -47,6 +47,29 @@ namespace Project1v1.Weapons
         public int Round { get; private set; }
         private ulong m_LastWinnerId;
         private float m_LocalPhaseEnd;
+        private float m_WeaponBannerUntil;
+
+        /// <summary>
+        /// Waffe dieser Runde (Nummer in <see cref="WeaponCatalog"/>), für beide Spieler gleich.
+        /// -1 = Aufwärmen: alle Waffen frei wählbar (Tasten 1-9).
+        /// </summary>
+        public int RoundWeapon { get; private set; } = -1;
+
+        /// <summary>Darf diese Waffe gerade benutzt werden? (Rundenwaffe + Messer, beim Aufwärmen alles.)</summary>
+        public bool IsWeaponAllowed(int index)
+            => RoundWeapon < 0 || index == RoundWeapon || index == WeaponCatalog.KnifeIndex;
+
+        /// <summary>Waffen, die als Rundenwaffe kommen können (alle außer dem Messer, das man immer hat).</summary>
+        private static readonly List<int> s_RoundWeaponPool = BuildPool();
+
+        private static List<int> BuildPool()
+        {
+            var pool = new List<int>();
+            var all = WeaponCatalog.Create();
+            for (int i = 0; i < all.Count; i++)
+                if (i != WeaponCatalog.KnifeIndex) pool.Add(i);
+            return pool;
+        }
 
         // Nur Server
         private float m_ServerPhaseEnd;
@@ -74,7 +97,11 @@ namespace Project1v1.Weapons
             if (players.Count >= 2 && Bot != null) Bot.Remove();
             if (players.Count + (Bot != null ? 1 : 0) < 2)
             {
-                if (Phase != RoundPhase.Warmup) SetPhase(RoundPhase.Warmup, 0ul, 0f);
+                if (Phase != RoundPhase.Warmup)
+                {
+                    RoundWeapon = -1;
+                    SetPhase(RoundPhase.Warmup, 0ul, 0f);
+                }
                 return;
             }
 
@@ -145,6 +172,8 @@ namespace Project1v1.Weapons
         private void StartRound()
         {
             Round++;
+            // Komplett zufällig, Wiederholungen erlaubt (dieselbe Waffe kann auch 8-mal hintereinander kommen).
+            RoundWeapon = s_RoundWeaponPool[Random.Range(0, s_RoundWeaponPool.Count)];
             foreach (var p in AllPlayers()) p.ServerResetForRound();
             if (Bot != null) Bot.ResetForRound();
             SetPhase(RoundPhase.Playing, 0ul, 0f);
@@ -156,7 +185,7 @@ namespace Project1v1.Weapons
             m_ServerPhaseEnd = Time.time + duration;
             var players = AllPlayers();
             if (players.Count > 0)
-                players[0].BroadcastRoundState((int)phase, Round, winnerId, duration);
+                players[0].BroadcastRoundState((int)phase, Round, winnerId, duration, RoundWeapon);
         }
 
         private static List<PlayerCombat> AllPlayers()
@@ -170,8 +199,11 @@ namespace Project1v1.Weapons
         // ================= Alle PCs =================
 
         /// <summary>Kommt per RPC vom Server.</summary>
-        public void ApplyState(RoundPhase phase, int round, ulong winnerId, float duration)
+        public void ApplyState(RoundPhase phase, int round, ulong winnerId, float duration, int roundWeapon)
         {
+            if (phase == RoundPhase.Playing && (Phase != RoundPhase.Playing || round != Round))
+                m_WeaponBannerUntil = Time.time + 2.5f;
+            RoundWeapon = phase == RoundPhase.Warmup ? -1 : roundWeapon;
             Phase = phase;
             Round = round;
             m_LastWinnerId = winnerId;
@@ -209,8 +241,26 @@ namespace Project1v1.Weapons
             GUI.Label(new Rect(bar.xMax - 124f, bar.y, 110f, barH), vsBot ? "Bot" : Label("Client", client), new GUIStyle(center) { alignment = TextAnchor.MiddleRight });
             GUI.Label(new Rect(cx - 90f, bar.y - 4f, 180f, 34f),
                 $"{(host != null ? host.RoundWins : 0)}  :  {clientWins}", score);
-            string sub = Phase == RoundPhase.Warmup ? "Warte auf 2. Spieler" : $"Runde {Mathf.Max(Round, 1)}  ·  bis {WinsNeeded}";
-            GUI.Label(new Rect(cx - 120f, bar.y + 26f, 240f, 20f), sub, new GUIStyle(center) { fontSize = 12 });
+            string weaponName = WeaponName(RoundWeapon);
+            string sub = Phase == RoundPhase.Warmup ? "Warte auf 2. Spieler  ·  Tasten 1-9: alle Waffen"
+                : $"Runde {Mathf.Max(Round, 1)}  ·  {weaponName}  ·  bis {WinsNeeded}";
+            GUI.Label(new Rect(cx - 170f, bar.y + 26f, 340f, 20f), sub, new GUIStyle(center) { fontSize = 12 });
+
+            // ---- Rundenwaffe kurz groß anzeigen ----
+            if (Phase == RoundPhase.Playing && Time.time < m_WeaponBannerUntil && RoundWeapon >= 0)
+            {
+                float a = Mathf.Clamp01((m_WeaponBannerUntil - Time.time) / 0.5f);
+                var box = new Rect(cx - 220f, h * 0.3f, 440f, 70f);
+                DrawRect(box, new Color(0f, 0f, 0f, 0.55f * a));
+                var old = GUI.color;
+                GUI.color = new Color(1f, 0.85f, 0.35f, a);
+                GUI.Label(new Rect(box.x, box.y + 4f, box.width, 40f), $"{weaponName}-Runde!",
+                    new GUIStyle(center) { fontSize = 30, fontStyle = FontStyle.Bold });
+                GUI.color = new Color(1f, 1f, 1f, a);
+                GUI.Label(new Rect(box.x, box.y + 44f, box.width, 22f), "Taste 1: Rundenwaffe   Taste 3: Messer",
+                    new GUIStyle(center) { fontSize = 14 });
+                GUI.color = old;
+            }
 
             // ---- Banner in der Mitte ----
             if (Phase == RoundPhase.RoundOver || Phase == RoundPhase.MatchOver)
@@ -232,6 +282,14 @@ namespace Project1v1.Weapons
                 GUI.color = old;
                 GUI.Label(new Rect(banner.x, banner.y + 55f, banner.width, 25f), info, new GUIStyle(center) { fontSize = 17 });
             }
+        }
+
+        private static List<WeaponDefinition> s_Names;
+
+        private static string WeaponName(int index)
+        {
+            if (s_Names == null) s_Names = WeaponCatalog.Create();
+            return index >= 0 && index < s_Names.Count ? s_Names[index].displayName : "";
         }
 
         private static string Label(string role, PlayerCombat p)

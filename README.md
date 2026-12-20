@@ -86,10 +86,10 @@ Tipp: Am einfachsten testet ihr mit einem **Build** (Schritt 3, Variante B): Ein
 | W halten, seitlich an eine Wand springen | **Wallrun**: man läuft bis 1,6 s an der Wand entlang. Leertaste = Absprung von der Wand |
 | V | Third Person an/aus (Kamera hinter dem Spieler) |
 | B | Test-Bot (gelb) 4 m vor dir hinstellen, nochmal B = versetzen. Steht nur rum und ist nur auf deinem PC zu sehen |
-| Linksklick | Schießen |
-| Rechtsklick | Zielfernrohr (nur Sniper). Nach jedem Schuss geht es kurz raus und automatisch wieder rein |
+| Linksklick | Schießen (Sturmgewehr und MP: gedrückt halten = Dauerfeuer) |
+| Rechtsklick | Zielfernrohr (Sniper, Scout) bzw. starker Schlag (Messer, Katana). Nach jedem Schuss geht es kurz raus und automatisch wieder rein |
 | R | Nachladen |
-| 1 / 2 / 3 / Q / Mausrad | Waffe wechseln: 1 = Sniper, 2 = Pistole, 3 = Messer, Q = letzte Waffe |
+| 1 / 3 / Q / Mausrad | In einer Runde: **1 = Rundenwaffe, 3 = Messer**, Q = letzte Waffe. Beim Aufwärmen (allein): **1–9 = alle Waffen** (Reihenfolge wie in der Tabelle unten) |
 | ESC | Pausemenü öffnen / schließen (Weiter, Einstellungen, Trennen, Beenden). In den Einstellungen: ESC = zurück |
 
 **Air-Strafe:** In der Luft **nicht W** drücken, sondern **A oder D** halten und die Maus gleichzeitig **in dieselbe Richtung** drehen. So lenkt man in der Luft und wird mit Bunnyhop sogar schneller. Unten in der Mitte steht das aktuelle Tempo in m/s.
@@ -129,16 +129,26 @@ Mit **Standard** wird alles zurückgesetzt. Hat eine Szene noch kein Menü: Szen
 
 ## Waffen und Leben
 
-| Waffe | Schaden | Kopf | Magazin | Besonderheit |
-|---|---|---|---|---|
-| **Sniper** (Repetierer mit Zielfernrohr) | 115 (= tot) | 172 | 5 / 30 | ohne Zielfernrohr und in Bewegung sehr ungenau, langsamer laufen |
-| **Pistole** (schwere Halbautomatik) | 54 | 124 (= tot) | 7 / 35 | genau im Stehen, ungenau beim Laufen und Springen |
-| **Messer** | Links 40 / Rechts 65 | von hinten x3 | – | Reichweite 2,2 m, **10 % schneller laufen** |
+| Taste (Aufwärmen) | Waffe | Schaden | Kopf | Magazin | Besonderheit |
+|---|---|---|---|---|---|
+| 1 | **Sniper** (Repetierer mit Zielfernrohr) | 115 (= tot) | 172 | 5 / 30 | langsamer laufen |
+| 2 | **Pistole** (schwere Halbautomatik) | 54 | 124 (= tot) | 7 / 35 | |
+| 3 | **Messer** (taktisches Kampfmesser) | Links 40 / Rechts 65 | von hinten x3 | – | Reichweite 2,2 m, **10 % schneller**, immer dabei |
+| 4 | **Scout** (leichter Repetierer, kleines Zielfernrohr) | 80 | 128 (= tot) | 10 / 40 | sehr genau im Sprung, normales Tempo |
+| 5 | **Sturmgewehr** | 34 | 119 (= tot) | 30 / 90 | Dauerfeuer, lange Salven streuen und ziehen nach oben |
+| 6 | **Katana** | Links 60 / Rechts 100 (= tot) | von hinten x2 | – | Reichweite 3,2 m, **15 % schneller** |
+| 7 | **Schrotflinte** (Pump) | 9 Kugeln à 14 | x1,5 | 6 / 30 | nah tödlich, weit schwach |
+| 8 | **MP** (Maschinenpistole) | 22 | 55 | 32 / 128 | sehr schnell, 5 % schneller laufen |
+| 9 | **Railgun** (blauer Strahl) | 95 | 142 (= tot) | 4 / 16 | langsam, kein Zielfernrohr |
+
+**Genauigkeit:** Schüsse gehen immer zur Bildmitte (Fadenkreuz), auch beim Laufen, Sliden und No-Scopen. In der Luft streut es ganz leicht (etwa 0,4–0,8 Grad), auf Distanz geht also ab und zu ein Schuss knapp daneben.
+
+**Zufallswaffe pro Runde:** Jede Runde lost der Host eine Waffe aus, beide Spieler bekommen dieselbe. Es ist komplett zufällig, dieselbe Waffe kann also auch mehrmals hintereinander kommen. Das Messer hat man immer zusätzlich (Taste 3). Die Waffe steht oben in der Leiste und zu Rundenbeginn groß in der Mitte.
 
 - Jeder hat **100 HP**. Den Treffer berechnet der **Server/Host**, damit niemand schummeln kann.
 - Bei 0 HP: Kill-Meldung oben rechts, Kills/Tode oben in der Mitte, sofortiger Respawn mit voller Munition.
 - Der gelbe **Test-Bot (B)** zeigt Treffer und Schaden an, fällt bei 0 HP um und steht nach 2 s wieder auf. Er ist nur auf deinem PC.
-- Alle Werte stehen am Prefab `NetworkPlayer` in der Komponente **Player Combat** (Liste *Weapons*).
+- Alle Waffenwerte stehen im Code in `Assets/_Project/Scripts/Weapons/WeaponDefinition.cs` (ganz unten, `WeaponCatalog`). So haben beide PCs garantiert dieselben Werte.
 - Die Komponente wird nach dem Pull automatisch zum Prefab hinzugefügt. Falls nicht: **Project1v1 → Spieler-Prefab aktualisieren**.
 
 ## Rundensystem
