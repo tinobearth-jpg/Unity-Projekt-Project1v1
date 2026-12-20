@@ -84,6 +84,10 @@ Tipp: Am einfachsten testet ihr mit einem **Build** (Schritt 3, Variante B): Ein
 | W halten, seitlich an eine Wand springen | **Wallrun**: man läuft bis 1,6 s an der Wand entlang. Leertaste = Absprung von der Wand |
 | V | Third Person an/aus (Kamera hinter dem Spieler) |
 | B | Test-Bot (gelb) 4 m vor dir hinstellen, nochmal B = versetzen. Steht nur rum und ist nur auf deinem PC zu sehen |
+| Linksklick | Schießen |
+| Rechtsklick | Zielfernrohr (nur Sniper). Nach jedem Schuss geht es kurz raus und automatisch wieder rein |
+| R | Nachladen |
+| 1 / 2 / Q / Mausrad | Waffe wechseln: 1 = Sniper, 2 = Pistole, Q = letzte Waffe |
 | ESC | Maus freigeben, Menü zeigen (Trennen) |
 | Linksklick ins Bild | Maus wieder einfangen |
 
@@ -94,6 +98,19 @@ Alle Werte (Tempo, Reibung, Sprunghöhe, Luftsteuerung, Sichtfeld, Mausempfindli
 Wer aus der Arena fällt, landet wieder am Spawn.
 
 ---
+
+## Waffen und Leben
+
+| Waffe | Schaden | Kopf | Magazin | Besonderheit |
+|---|---|---|---|---|
+| **Sniper** (Repetierer mit Zielfernrohr) | 115 (= tot) | 172 | 5 / 30 | ohne Zielfernrohr und in Bewegung sehr ungenau, langsamer laufen |
+| **Pistole** (schwere Halbautomatik) | 54 | 124 (= tot) | 7 / 35 | genau im Stehen, ungenau beim Laufen und Springen |
+
+- Jeder hat **100 HP**. Den Treffer berechnet der **Server/Host**, damit niemand schummeln kann.
+- Bei 0 HP: Kill-Meldung oben rechts, Kills/Tode oben in der Mitte, sofortiger Respawn mit voller Munition.
+- Der gelbe **Test-Bot (B)** zeigt Treffer und Schaden an, fällt bei 0 HP um und steht nach 2 s wieder auf. Er ist nur auf deinem PC.
+- Alle Werte stehen am Prefab `NetworkPlayer` in der Komponente **Player Combat** (Liste *Weapons*).
+- Die Komponente wird nach dem Pull automatisch zum Prefab hinzugefügt. Falls nicht: **Project1v1 → Spieler-Prefab aktualisieren**.
 
 ## Movement-Testgelände
 
