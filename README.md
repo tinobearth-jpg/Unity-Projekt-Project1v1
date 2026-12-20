@@ -113,6 +113,14 @@ Wer aus der Arena fällt, landet wieder am Spawn.
 - Alle Werte stehen am Prefab `NetworkPlayer` in der Komponente **Player Combat** (Liste *Weapons*).
 - Die Komponente wird nach dem Pull automatisch zum Prefab hinzugefügt. Falls nicht: **Project1v1 → Spieler-Prefab aktualisieren**.
 
+## Rundensystem
+
+- Sobald **zwei Spieler** verbunden sind, startet ein Match. Allein ist freies Üben (oben steht „Warte auf 2. Spieler“).
+- Wer den anderen tötet, **gewinnt die Runde**. Danach 3 s Pause (kein Schaden), dann spawnen beide neu mit vollem Leben und voller Munition.
+- Wer zuerst **11 Runden** gewinnt, gewinnt das Match. Nach 10 s startet automatisch ein neues Match.
+- Oben in der Leiste: Rundenstand **Host : Client**, aktuelle Runde. In der Mitte ein Banner, wer die Runde gewonnen hat.
+- Alles entscheidet der Server/Host (`RoundSystem.cs`).
+
 ## Movement-Testgelände
 
 Menü **Project1v1 → Movement-Testgelände erstellen** baut die Szene `Assets/_Project/Scenes/MovementTest` (140 × 140 m, nur Blöcke, 14 m hohe Außenwände):
