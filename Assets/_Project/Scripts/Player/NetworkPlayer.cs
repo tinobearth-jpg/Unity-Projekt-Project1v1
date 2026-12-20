@@ -52,6 +52,35 @@ namespace Project1v1.Player
         [Tooltip("So kurz nach der Landung muss man wieder abspringen, damit es als Bunnyhop zählt (Sekunden).")]
         public float bunnyhopWindow = 0.15f;
 
+        [Header("Sliden (bei vollem Tempo Strg/C drücken)")]
+        [Tooltip("Ab diesem Tempo kann man sliden (m/s). Mit Sprinten erreichbar.")]
+        public float slideMinStartSpeed = 8f;
+        [Tooltip("Tempo-Schub beim Start eines Slides (m/s).")]
+        public float slideBoost = 2.5f;
+        [Tooltip("Bis zu diesem Tempo gibt es den Schub (m/s).")]
+        public float slideBoostMaxSpeed = 12.5f;
+        [Tooltip("Wartezeit, bis ein neuer Slide wieder Schub gibt (Sekunden).")]
+        public float slideBoostCooldown = 1.5f;
+        [Tooltip("Abbremsen beim Sliden (m/s pro Sekunde). Klein = langer Slide.")]
+        public float slideDeceleration = 4f;
+        [Tooltip("Wie stark man beim Sliden mit der Maus lenken kann (Grad pro Sekunde).")]
+        public float slideSteering = 70f;
+        [Tooltip("Unter diesem Tempo endet der Slide (m/s).")]
+        public float slideEndSpeed = 4f;
+
+        [Header("Wallrun (in der Luft seitlich an einer Wand, W halten)")]
+        public bool enableWallrun = true;
+        [Tooltip("Mindesttempo für einen Wallrun (m/s).")]
+        public float wallRunMinSpeed = 5.5f;
+        [Tooltip("Tempo entlang der Wand (m/s). Man wird mindestens so schnell.")]
+        public float wallRunSpeed = 9.5f;
+        [Tooltip("Wie lange man höchstens an der Wand laufen kann (Sekunden).")]
+        public float wallRunMaxTime = 1.6f;
+        [Tooltip("Schwerkraft an der Wand (Anteil der normalen). Klein = man sinkt langsam.")]
+        public float wallRunGravityScale = 0.2f;
+        [Tooltip("Wie weit der Absprung von der Wand wegschiebt (m/s).")]
+        public float wallJumpPush = 6.5f;
+
         [Header("Springen und Schwerkraft")]
         public float jumpHeight = 1.15f;
         public float gravity = -22f;
@@ -102,6 +131,15 @@ namespace Project1v1.Player
         private float m_LastJumpPressedTime = -10f;
         private float m_LandTime = -10f;
         private int m_HopChain;
+        private bool m_Sliding;
+        private float m_LastSlideBoostTime = -10f;
+        private bool m_CrouchWasHeld;
+        private bool m_WallRunning;
+        private Vector3 m_WallNormal;
+        private float m_WallRunTime;
+        private float m_WallRunCooldownUntil;
+        private float m_CamRoll;
+        private Vector3 m_GroundNormal = Vector3.up;
         private float m_CurrentHeight;
         private float m_BobTimer;
         private float m_LandingDip;
@@ -183,7 +221,10 @@ namespace Project1v1.Player
             if (hasControl && JumpPressed()) m_LastJumpPressedTime = Time.time;
 
             // ---- Ducken ----
-            bool wantCrouch = hasControl && CrouchHeld();
+            bool crouchHeld = hasControl && CrouchHeld();
+            bool crouchPressed = crouchHeld && !m_CrouchWasHeld;
+            m_CrouchWasHeld = crouchHeld;
+            bool wantCrouch = crouchHeld || m_Sliding;
             if (!wantCrouch && m_IsCrouching.Value && !CanStandUp()) wantCrouch = true; // Decke über dem Kopf
             if (m_IsCrouching.Value != wantCrouch) m_IsCrouching.Value = wantCrouch;
             UpdateHeight(wantCrouch, true);
@@ -210,7 +251,88 @@ namespace Project1v1.Player
             // Zu lange am Boden geblieben: Bunnyhop-Kette ist vorbei.
             if (m_Grounded && !jumpNow && Time.time - m_LandTime > bunnyhopWindow) m_HopChain = 0;
 
-            if (m_Grounded && !jumpNow)
+            // ---- Wallrun ----
+            bool wallJumped = false;
+            if (m_WallRunning)
+            {
+                bool stillOnWall = FindWall(out var normal) && Vector3.Dot(normal, m_WallNormal) > 0.7f;
+                if (stillOnWall) m_WallNormal = normal;
+                m_WallRunTime += dt;
+
+                if (Time.time - m_LastJumpPressedTime <= jumpBufferTime)
+                {
+                    // Absprung von der Wand: weg von der Wand und nach oben, Tempo bleibt.
+                    horizontal += m_WallNormal * wallJumpPush;
+                    m_Velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
+                    m_LastJumpPressedTime = -10f;
+                    StopWallRun(0.3f);
+                    wallJumped = true;
+                }
+                else if (!stillOnWall || m_Grounded || move.y < 0.1f || m_WallRunTime > wallRunMaxTime)
+                {
+                    StopWallRun(0.4f);
+                }
+            }
+            else if (enableWallrun && !m_Grounded && !m_Sliding && !wantCrouch && move.y > 0.1f
+                     && Time.time >= m_WallRunCooldownUntil && horizontal.magnitude >= wallRunMinSpeed
+                     && FindWall(out var wallNormal))
+            {
+                m_WallRunning = true;
+                m_WallNormal = wallNormal;
+                m_WallRunTime = 0f;
+                m_HopChain = 0;
+                // Kleiner Schwung nach oben, damit man nicht sofort absackt.
+                m_Velocity.y = Mathf.Max(m_Velocity.y, 1.5f);
+            }
+
+            // ---- Sliden starten / beenden ----
+            if (!m_Sliding && m_Grounded && !jumpNow && crouchHeld
+                && (crouchPressed || Time.time - m_LandTime <= 0.1f)
+                && horizontal.magnitude >= slideMinStartSpeed)
+            {
+                m_Sliding = true;
+                m_HopChain = 0;
+                if (Time.time - m_LastSlideBoostTime >= slideBoostCooldown)
+                {
+                    float sp = horizontal.magnitude;
+                    if (sp < slideBoostMaxSpeed)
+                        horizontal *= Mathf.Min(sp + slideBoost, slideBoostMaxSpeed) / sp;
+                    m_LastSlideBoostTime = Time.time;
+                }
+            }
+            if (m_Sliding && (!crouchHeld || jumpNow || horizontal.magnitude < slideEndSpeed))
+                m_Sliding = false;
+            if (m_Sliding && !m_Grounded && Time.time - m_LastGroundedTime > coyoteTime)
+                m_Sliding = false;
+
+            if (m_WallRunning)
+            {
+                // An der Wand entlang laufen, leicht in die Wand gedrückt.
+                Vector3 along = Vector3.ProjectOnPlane(horizontal, m_WallNormal);
+                along.y = 0f;
+                if (along.sqrMagnitude < 0.01f) along = Vector3.ProjectOnPlane(transform.forward, m_WallNormal);
+                along.y = 0f;
+                float alongSpeed = Mathf.Max(along.magnitude, wallRunSpeed);
+                horizontal = along.normalized * alongSpeed - m_WallNormal * 1.5f;
+            }
+            else if (m_Sliding)
+            {
+                // Sliden: kaum Reibung, bergab schneller, mit der Maus leicht lenkbar.
+                float sp = horizontal.magnitude;
+                sp = Mathf.Max(sp - slideDeceleration * dt, 0f);
+                Vector3 dir = horizontal.sqrMagnitude > 0.0001f ? horizontal.normalized : transform.forward;
+                if (Vector3.Dot(dir, transform.forward) > 0f)
+                    dir = Vector3.RotateTowards(dir, transform.forward, slideSteering * Mathf.Deg2Rad * dt, 0f);
+                horizontal = dir * sp;
+                Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, m_GroundNormal);
+                downhill.y = 0f;
+                horizontal += downhill * (-gravity * dt);
+            }
+            else if (wallJumped)
+            {
+                // Absprung-Frame: nichts weiter.
+            }
+            else if (m_Grounded && !jumpNow)
             {
                 // Am Boden: erst bremsen, dann beschleunigen.
                 horizontal = ApplyFriction(horizontal, dt);
@@ -224,7 +346,16 @@ namespace Project1v1.Player
 
             if (horizontal.magnitude > maxSpeed) horizontal = horizontal.normalized * maxSpeed;
 
-            if (jumpNow)
+            if (m_WallRunning)
+            {
+                m_Velocity.y += gravity * wallRunGravityScale * dt;
+                if (m_Velocity.y < -2f) m_Velocity.y = -2f;
+            }
+            else if (wallJumped)
+            {
+                // Sprunggeschwindigkeit wurde oben schon gesetzt.
+            }
+            else if (jumpNow)
             {
                 // Bunnyhop: direkt nach der Landung wieder abgesprungen und am Laufen?
                 // Dann gibt es etwas Tempo dazu (bis bunnyhopMaxSpeed).
@@ -297,7 +428,7 @@ namespace Project1v1.Player
 
             // Kamera-Wippen beim Laufen (nur am Boden).
             Vector3 bob = Vector3.zero;
-            if (m_Grounded && speed > 0.5f && headBobAmount > 0f)
+            if (m_Grounded && !m_Sliding && speed > 0.5f && headBobAmount > 0f)
             {
                 m_BobTimer += dt * Mathf.Lerp(6f, 11f, speed / sprintSpeed);
                 float amount = headBobAmount * Mathf.Clamp01(speed / walkSpeed);
@@ -309,7 +440,15 @@ namespace Project1v1.Player
             }
             m_LandingDip = Mathf.MoveTowards(m_LandingDip, 0f, dt * 0.8f);
 
-            Quaternion rot = transform.rotation * Quaternion.Euler(m_Pitch, 0f, 0f);
+            // Kamera neigen: beim Wallrun weg von der Wand, beim Sliden ein bisschen.
+            float targetRoll = 0f;
+            if (m_WallRunning)
+                targetRoll = Vector3.Dot(m_WallNormal, transform.right) < 0f ? 12f : -12f;
+            else if (m_Sliding)
+                targetRoll = 4f;
+            m_CamRoll = Mathf.Lerp(m_CamRoll, targetRoll, dt * 8f);
+
+            Quaternion rot = transform.rotation * Quaternion.Euler(m_Pitch, 0f, m_CamRoll);
             Vector3 pos = cameraPivot.position + transform.rotation * bob + Vector3.down * m_LandingDip;
             m_Camera.transform.SetPositionAndRotation(pos, rot);
 
@@ -350,6 +489,43 @@ namespace Project1v1.Player
             if (add <= 0f) return vel;
             float step = Mathf.Min(airAcceleration * wishSpeed * dt, add);
             return vel + wishDir * step;
+        }
+
+        // ---------- Wallrun ----------
+
+        /// <summary>Sucht links oder rechts eine senkrechte Wand dicht neben dem Spieler.</summary>
+        private bool FindWall(out Vector3 normal)
+        {
+            normal = Vector3.zero;
+            Vector3 origin = transform.position + Vector3.up * (m_CurrentHeight * 0.5f);
+            float distance = m_Controller.radius + 0.45f;
+            bool found = false;
+            float best = float.MaxValue;
+            foreach (var dir in new[] { transform.right, -transform.right })
+            {
+                if (Physics.Raycast(origin, dir, out var hit, distance, ~0, QueryTriggerInteraction.Ignore)
+                    && hit.collider != m_Controller && Mathf.Abs(hit.normal.y) < 0.3f
+                    && hit.collider.GetComponent<NetworkPlayer>() == null
+                    && hit.distance < best)
+                {
+                    best = hit.distance;
+                    normal = hit.normal;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        private void StopWallRun(float cooldown)
+        {
+            m_WallRunning = false;
+            m_WallRunCooldownUntil = Time.time + cooldown;
+        }
+
+        // Bodenneigung merken (für Sliden bergab).
+        private void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            if (hit.normal.y > 0.5f) m_GroundNormal = hit.normal;
         }
 
         // ---------- Ducken ----------
@@ -406,6 +582,8 @@ namespace Project1v1.Player
             m_Controller.enabled = true;
             m_Velocity = Vector3.zero;
             m_Pitch = 0f;
+            m_Sliding = false;
+            m_WallRunning = false;
         }
 
         // ---------- Anzeige: Fadenkreuz und Tempo ----------
@@ -430,7 +608,11 @@ namespace Project1v1.Player
                 float speed = new Vector3(m_Velocity.x, 0f, m_Velocity.z).magnitude;
                 var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 18 };
                 GUI.Label(new Rect(cx - 100f, Screen.height - 60f, 200f, 30f), $"{speed:0.0} m/s", style);
-                if (m_HopChain > 0)
+                if (m_WallRunning)
+                    GUI.Label(new Rect(cx - 100f, Screen.height - 85f, 200f, 30f), "Wallrun", style);
+                else if (m_Sliding)
+                    GUI.Label(new Rect(cx - 100f, Screen.height - 85f, 200f, 30f), "Slide", style);
+                else if (m_HopChain > 0)
                     GUI.Label(new Rect(cx - 100f, Screen.height - 85f, 200f, 30f), $"Bunnyhop x{m_HopChain}", style);
             }
         }

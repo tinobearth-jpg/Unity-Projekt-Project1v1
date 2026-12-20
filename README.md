@@ -80,6 +80,8 @@ Tipp: Am einfachsten testet ihr mit einem **Build** (Schritt 3, Variante B): Ein
 | Leertaste | Springen. **W + Leertaste gedrückt halten = Bunnyhop**: springt bei jeder Landung sofort weiter und wird mit jedem Sprung etwas schneller (bis 13 m/s). Unten steht dann „Bunnyhop x…“ |
 | Shift | Sprinten (nur vorwärts) |
 | Strg oder C | Ducken (in der Luft: Beine anziehen, so kommt man auf höhere Kisten) |
+| Shift + W, dann Strg oder C | **Sliden**: bei vollem Tempo (ab 8 m/s, also beim Sprinten oder Bunnyhoppen) rutscht man ein Stück mit Schub. Auch in der Luft drücken, dann slidet man bei der Landung. Bergab wird man schneller. Aus dem Slide springen behält das Tempo |
+| W halten, seitlich an eine Wand springen | **Wallrun**: man läuft bis 1,6 s an der Wand entlang. Leertaste = Absprung von der Wand |
 | ESC | Maus freigeben, Menü zeigen (Trennen) |
 | Linksklick ins Bild | Maus wieder einfangen |
 
