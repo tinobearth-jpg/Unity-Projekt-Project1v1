@@ -225,6 +225,7 @@ GameObject:
   - component: {fileID: 8977223572502547746}
   - component: {fileID: 5118918619101396160}
   - component: {fileID: 5601330460870084514}
+  - component: {fileID: 109072729534550134}
   m_Layer: 0
   m_Name: NetworkPlayer
   m_TagString: Untagged
@@ -500,3 +501,19 @@ MonoBehaviour:
   sniperViewOffset: {x: 0.19, y: -0.2, z: 0.3}
   pistolViewOffset: {x: 0.16, y: -0.15, z: 0.3}
   knifeViewOffset: {x: 0.17, y: -0.17, z: 0.32}
+--- !u!114 &109072729534550134
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8102936270333046414}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c1e551f823564172bfa30c45ac25892b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Project1v1.Player.PlayerIdentity
+  ShowTopMostFoldoutHeaderGroup: 1
+  showNameTag: 1
+  nameTagHeight: 2.35
+  nameTagMaxDistance: 60
