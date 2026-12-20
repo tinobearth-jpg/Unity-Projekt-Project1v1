@@ -38,9 +38,8 @@ namespace Project1v1.EditorTools
             var existingCombat = prefab.GetComponent<PlayerCombat>();
             var existingPlayer = prefab.GetComponent<NetworkPlayer>();
             bool needsCombat = existingCombat == null;
-            bool needsKnife = existingCombat != null && !existingCombat.weapons.Exists(w => w.kind == WeaponKind.Knife);
             bool needsSettings = existingPlayer != null && existingPlayer.settingsVersion < NetworkPlayer.CurrentSettingsVersion;
-            if (!needsCombat && !needsKnife && !needsSettings)
+            if (!needsCombat && !needsSettings)
             {
                 if (verbose) Debug.Log("[Project1v1] Spieler-Prefab ist schon aktuell.");
                 return;
@@ -55,11 +54,7 @@ namespace Project1v1.EditorTools
                     combat = contents.AddComponent<PlayerCombat>();
                     Debug.Log("[Project1v1] Spieler-Prefab: Waffen-Komponente 'Player Combat' hinzugefügt.");
                 }
-                if (!combat.weapons.Exists(w => w.kind == WeaponKind.Knife))
-                {
-                    combat.weapons.Add(WeaponDefinition.DefaultKnife());
-                    Debug.Log("[Project1v1] Spieler-Prefab: Messer hinzugefügt (Taste 3).");
-                }
+                // Die Waffenliste kommt jetzt komplett aus dem Code (WeaponCatalog), hier ist nichts mehr zu tun.
 
                 var player = contents.GetComponent<NetworkPlayer>();
                 if (player != null && player.settingsVersion < 2)
