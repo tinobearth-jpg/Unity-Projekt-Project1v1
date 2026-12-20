@@ -373,14 +373,14 @@ MonoBehaviour:
   stopSpeed: 2.5
   airAcceleration: 40
   airSpeedCap: 0.9
-  maxSpeed: 16
+  maxSpeed: 21
   holdJumpToBunnyhop: 1
   bunnyhopSpeedGain: 0.8
-  bunnyhopMaxSpeed: 13
+  bunnyhopMaxSpeed: 18
   bunnyhopWindow: 0.15
   slideMinStartSpeed: 7.5
   slideBoost: 3
-  slideBoostMaxSpeed: 13
+  slideBoostMaxSpeed: 18
   slideBoostCooldown: 1.5
   slideDeceleration: 3
   slideSteering: 70
@@ -407,6 +407,7 @@ MonoBehaviour:
   thirdPersonDistance: 4
   thirdPersonShoulder: 0.6
   thirdPersonHeight: 0.3
+  settingsVersion: 2
   showCrosshair: 1
   showSpeed: 1
   colorRenderers:
@@ -444,6 +445,9 @@ MonoBehaviour:
     hasScope: 1
     scopeFov: 25
     unscopedSpread: 6
+    altDamage: 65
+    altFireInterval: 1
+    backstabMultiplier: 3
     recoilKick: 4
     moveSpeedMultiplier: 0.85
     scopedMoveSpeedMultiplier: 0.55
@@ -464,8 +468,35 @@ MonoBehaviour:
     hasScope: 0
     scopeFov: 25
     unscopedSpread: 0
+    altDamage: 65
+    altFireInterval: 1
+    backstabMultiplier: 3
     recoilKick: 2.4
     moveSpeedMultiplier: 1
     scopedMoveSpeedMultiplier: 1
+  - displayName: Messer
+    kind: 2
+    damage: 40
+    headshotMultiplier: 1
+    range: 2.2
+    fireInterval: 0.45
+    magazineSize: 0
+    reserveAmmo: 0
+    reloadTime: 0
+    drawTime: 0.35
+    baseSpread: 0
+    movingSpread: 0
+    airSpread: 0
+    crouchSpreadFactor: 1
+    hasScope: 0
+    scopeFov: 25
+    unscopedSpread: 0
+    altDamage: 65
+    altFireInterval: 1
+    backstabMultiplier: 3
+    recoilKick: 0
+    moveSpeedMultiplier: 1.1
+    scopedMoveSpeedMultiplier: 1.1
   sniperViewOffset: {x: 0.19, y: -0.2, z: 0.3}
   pistolViewOffset: {x: 0.16, y: -0.15, z: 0.3}
+  knifeViewOffset: {x: 0.17, y: -0.17, z: 0.32}
