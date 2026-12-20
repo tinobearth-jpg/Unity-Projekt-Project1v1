@@ -78,6 +78,7 @@ namespace Project1v1.EditorTools
             nt.SyncScaleX = nt.SyncScaleY = nt.SyncScaleZ = false;
 
             var player = root.AddComponent<NetworkPlayer>();
+            root.AddComponent<Project1v1.Weapons.PlayerCombat>();
             player.cameraPivot = pivot.transform;
             player.colorRenderers = new Renderer[] { body.GetComponent<Renderer>() };
 
