@@ -8,13 +8,16 @@ namespace Project1v1.Weapons
     /// </summary>
     public static class WeaponSounds
     {
-        private static AudioClip s_Sniper, s_Pistol, s_Click;
+        private static AudioClip s_Sniper, s_Pistol, s_Click, s_Swish;
 
         public static AudioClip Sniper => s_Sniper != null ? s_Sniper : (s_Sniper = MakeShot("Sniper", 0.7f, 0.3f, 50f, 1f));
         public static AudioClip Pistol => s_Pistol != null ? s_Pistol : (s_Pistol = MakeShot("Pistole", 0.35f, 0.55f, 85f, 0.85f));
         public static AudioClip Click => s_Click != null ? s_Click : (s_Click = MakeShot("Klick", 0.04f, 1f, 0f, 0.4f));
 
-        public static AudioClip ShotFor(WeaponKind kind) => kind == WeaponKind.Sniper ? Sniper : Pistol;
+        public static AudioClip Swish => s_Swish != null ? s_Swish : (s_Swish = MakeShot("Swish", 0.18f, 0.12f, 0f, 0.5f));
+
+        public static AudioClip ShotFor(WeaponKind kind) =>
+            kind == WeaponKind.Sniper ? Sniper : (kind == WeaponKind.Knife ? Swish : Pistol);
 
         private static AudioClip MakeShot(string name, float duration, float brightness, float boomHz, float volume)
         {

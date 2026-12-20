@@ -42,13 +42,13 @@ namespace Project1v1.Player
         [Tooltip("Begrenzt den Anteil, den man in der Luft direkt in Blickrichtung zulegen kann. Klein halten (Strafe-Gefühl).")]
         public float airSpeedCap = 0.9f;
         [Tooltip("Höchsttempo insgesamt (Sicherheitsgrenze, auch für Bunnyhop).")]
-        public float maxSpeed = 16f;
+        public float maxSpeed = 21f;
         [Tooltip("Leertaste halten = bei jeder Landung sofort wieder springen.")]
         public bool holdJumpToBunnyhop = true;
         [Tooltip("Tempo-Bonus pro Bunnyhop (m/s), wenn man direkt nach der Landung wieder abspringt und dabei läuft.")]
         public float bunnyhopSpeedGain = 0.8f;
         [Tooltip("Bis zu diesem Tempo bringt der Bunnyhop-Bonus etwas (m/s).")]
-        public float bunnyhopMaxSpeed = 13f;
+        public float bunnyhopMaxSpeed = 18f;
         [Tooltip("So kurz nach der Landung muss man wieder abspringen, damit es als Bunnyhop zählt (Sekunden).")]
         public float bunnyhopWindow = 0.15f;
 
@@ -58,7 +58,7 @@ namespace Project1v1.Player
         [Tooltip("Tempo-Schub beim Start eines Slides (m/s).")]
         public float slideBoost = 3f;
         [Tooltip("Bis zu diesem Tempo gibt es den Schub (m/s).")]
-        public float slideBoostMaxSpeed = 13f;
+        public float slideBoostMaxSpeed = 18f;
         [Tooltip("Wartezeit, bis ein neuer Slide wieder Schub gibt (Sekunden).")]
         public float slideBoostCooldown = 1.5f;
         [Tooltip("Abbremsen beim Sliden (m/s pro Sekunde). Klein = langer Slide.")]
@@ -113,6 +113,13 @@ namespace Project1v1.Player
         [Tooltip("Kamera etwas nach rechts versetzt (über die Schulter).")]
         public float thirdPersonShoulder = 0.6f;
         public float thirdPersonHeight = 0.3f;
+
+        /// <summary>
+        /// Stand der Einstellungen im Prefab. Der Editor hebt ältere Prefabs automatisch an
+        /// (z. B. höhere Tempo-Grenzen), siehe PlayerPrefabUpdater.
+        /// </summary>
+        [HideInInspector] public int settingsVersion;
+        public const int CurrentSettingsVersion = 2;
 
         [Header("Anzeige")]
         public bool showCrosshair = true;
