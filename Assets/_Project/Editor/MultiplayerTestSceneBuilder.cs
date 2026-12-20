@@ -17,7 +17,7 @@ namespace Project1v1.EditorTools
     public static class MultiplayerTestSceneBuilder
     {
         private const string Root = "Assets/_Project";
-        private const string PrefabPath = Root + "/Prefabs/NetworkPlayer.prefab";
+        internal const string PrefabPath = Root + "/Prefabs/NetworkPlayer.prefab";
         private const string ScenePath = Root + "/Scenes/MultiplayerTest.unity";
 
         [MenuItem("Project1v1/Multiplayer-Testszene erstellen")]
@@ -41,7 +41,7 @@ namespace Project1v1.EditorTools
             Debug.Log("[Project1v1] Testszene erstellt: " + ScenePath + ". Jetzt Play drücken und 'Host starten' klicken.");
         }
 
-        private static GameObject BuildPlayerPrefab()
+        internal static GameObject BuildPlayerPrefab()
         {
             var root = new GameObject("NetworkPlayer");
 
