@@ -249,8 +249,12 @@ namespace Project1v1.Player
                 return;
             }
 
-            if (EscapePressed()) LockCursor(false);
-            else if (ClickPressed() && Cursor.lockState != CursorLockMode.Locked && !MouseOverMenu()) LockCursor(true);
+            // Mit Hauptmenü (ConnectionMenu) regelt das Menü ESC und Mausfang selbst.
+            if (!Project1v1.UI.MenuState.Active)
+            {
+                if (EscapePressed()) LockCursor(false);
+                else if (ClickPressed() && Cursor.lockState != CursorLockMode.Locked && !MouseOverMenu()) LockCursor(true);
+            }
 
             bool hasControl = Cursor.lockState == CursorLockMode.Locked;
             float dt = Time.deltaTime;
