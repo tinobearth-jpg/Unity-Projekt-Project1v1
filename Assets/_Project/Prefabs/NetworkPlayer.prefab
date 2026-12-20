@@ -224,6 +224,7 @@ GameObject:
   - component: {fileID: 3710154048252920455}
   - component: {fileID: 8977223572502547746}
   - component: {fileID: 5118918619101396160}
+  - component: {fileID: 5601330460870084514}
   m_Layer: 0
   m_Name: NetworkPlayer
   m_TagString: Untagged
@@ -412,3 +413,59 @@ MonoBehaviour:
   - {fileID: 310154750991692964}
   hostColor: {r: 0.2, g: 0.5, b: 1, a: 1}
   clientColor: {r: 1, g: 0.3, b: 0.25, a: 1}
+--- !u!114 &5601330460870084514
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8102936270333046414}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0f2d13ae5a22f104f91eeaaa235f3c75, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Project1v1.Weapons.PlayerCombat
+  ShowTopMostFoldoutHeaderGroup: 1
+  weapons:
+  - displayName: Sniper
+    kind: 0
+    damage: 115
+    headshotMultiplier: 1.5
+    range: 400
+    fireInterval: 1.45
+    magazineSize: 5
+    reserveAmmo: 30
+    reloadTime: 3.2
+    drawTime: 1
+    baseSpread: 0.05
+    movingSpread: 4
+    airSpread: 10
+    crouchSpreadFactor: 0.6
+    hasScope: 1
+    scopeFov: 25
+    unscopedSpread: 6
+    recoilKick: 4
+    moveSpeedMultiplier: 0.85
+    scopedMoveSpeedMultiplier: 0.55
+  - displayName: Pistole
+    kind: 1
+    damage: 54
+    headshotMultiplier: 2.3
+    range: 250
+    fireInterval: 0.28
+    magazineSize: 7
+    reserveAmmo: 35
+    reloadTime: 2.2
+    drawTime: 0.45
+    baseSpread: 0.4
+    movingSpread: 2.5
+    airSpread: 5
+    crouchSpreadFactor: 0.7
+    hasScope: 0
+    scopeFov: 25
+    unscopedSpread: 0
+    recoilKick: 2.4
+    moveSpeedMultiplier: 1
+    scopedMoveSpeedMultiplier: 1
+  sniperViewOffset: {x: 0.19, y: -0.2, z: 0.3}
+  pistolViewOffset: {x: 0.16, y: -0.15, z: 0.3}
