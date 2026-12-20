@@ -54,15 +54,15 @@ namespace Project1v1.Player
 
         [Header("Sliden (bei vollem Tempo Strg/C drücken)")]
         [Tooltip("Ab diesem Tempo kann man sliden (m/s). Mit Sprinten erreichbar.")]
-        public float slideMinStartSpeed = 8f;
+        public float slideMinStartSpeed = 7.5f;
         [Tooltip("Tempo-Schub beim Start eines Slides (m/s).")]
-        public float slideBoost = 2.5f;
+        public float slideBoost = 3f;
         [Tooltip("Bis zu diesem Tempo gibt es den Schub (m/s).")]
-        public float slideBoostMaxSpeed = 12.5f;
+        public float slideBoostMaxSpeed = 13f;
         [Tooltip("Wartezeit, bis ein neuer Slide wieder Schub gibt (Sekunden).")]
         public float slideBoostCooldown = 1.5f;
         [Tooltip("Abbremsen beim Sliden (m/s pro Sekunde). Klein = langer Slide.")]
-        public float slideDeceleration = 4f;
+        public float slideDeceleration = 3f;
         [Tooltip("Wie stark man beim Sliden mit der Maus lenken kann (Grad pro Sekunde).")]
         public float slideSteering = 70f;
         [Tooltip("Unter diesem Tempo endet der Slide (m/s).")]
@@ -71,7 +71,7 @@ namespace Project1v1.Player
         [Header("Wallrun (in der Luft seitlich an einer Wand, W halten)")]
         public bool enableWallrun = true;
         [Tooltip("Mindesttempo für einen Wallrun (m/s).")]
-        public float wallRunMinSpeed = 5.5f;
+        public float wallRunMinSpeed = 4f;
         [Tooltip("Tempo entlang der Wand (m/s). Man wird mindestens so schnell.")]
         public float wallRunSpeed = 9.5f;
         [Tooltip("Wie lange man höchstens an der Wand laufen kann (Sekunden).")]
@@ -133,13 +133,14 @@ namespace Project1v1.Player
         private int m_HopChain;
         private bool m_Sliding;
         private float m_LastSlideBoostTime = -10f;
-        private bool m_CrouchWasHeld;
         private bool m_WallRunning;
         private Vector3 m_WallNormal;
         private float m_WallRunTime;
         private float m_WallRunCooldownUntil;
         private float m_CamRoll;
         private Vector3 m_GroundNormal = Vector3.up;
+        private Vector3 m_LastWallHitNormal;
+        private float m_LastWallHitTime = -10f;
         private float m_CurrentHeight;
         private float m_BobTimer;
         private float m_LandingDip;
@@ -222,8 +223,6 @@ namespace Project1v1.Player
 
             // ---- Ducken ----
             bool crouchHeld = hasControl && CrouchHeld();
-            bool crouchPressed = crouchHeld && !m_CrouchWasHeld;
-            m_CrouchWasHeld = crouchHeld;
             bool wantCrouch = crouchHeld || m_Sliding;
             if (!wantCrouch && m_IsCrouching.Value && !CanStandUp()) wantCrouch = true; // Decke über dem Kopf
             if (m_IsCrouching.Value != wantCrouch) m_IsCrouching.Value = wantCrouch;
@@ -242,8 +241,11 @@ namespace Project1v1.Player
 
             // ---- Springen (mit Coyote-Time, Sprung-Puffer und Bunnyhop) ----
             bool canJump = m_Grounded || Time.time - m_LastGroundedTime <= coyoteTime;
+            // Wer beim Landen duckt und schnell ist, will sliden: dann zählt nur ein frisch
+            // gedrückter Sprung, nicht die gehaltene Leertaste (Bunnyhop).
+            bool wantsSlide = crouchHeld && new Vector3(m_Velocity.x, 0f, m_Velocity.z).magnitude >= slideMinStartSpeed;
             bool jumpRequested = Time.time - m_LastJumpPressedTime <= jumpBufferTime
-                                 || (holdJumpToBunnyhop && jumpHeld);
+                                 || (holdJumpToBunnyhop && jumpHeld && !wantsSlide && !m_Sliding);
             bool jumpNow = canJump && jumpRequested && m_Velocity.y <= 0.1f;
 
             Vector3 horizontal = new Vector3(m_Velocity.x, 0f, m_Velocity.z);
@@ -268,12 +270,12 @@ namespace Project1v1.Player
                     StopWallRun(0.3f);
                     wallJumped = true;
                 }
-                else if (!stillOnWall || m_Grounded || move.y < 0.1f || m_WallRunTime > wallRunMaxTime)
+                else if (!stillOnWall || m_Grounded || inputAmount < 0.1f || m_WallRunTime > wallRunMaxTime)
                 {
                     StopWallRun(0.4f);
                 }
             }
-            else if (enableWallrun && !m_Grounded && !m_Sliding && !wantCrouch && move.y > 0.1f
+            else if (enableWallrun && !m_Grounded && !m_Sliding && !crouchHeld && inputAmount > 0.1f
                      && Time.time >= m_WallRunCooldownUntil && horizontal.magnitude >= wallRunMinSpeed
                      && FindWall(out var wallNormal))
             {
@@ -282,12 +284,11 @@ namespace Project1v1.Player
                 m_WallRunTime = 0f;
                 m_HopChain = 0;
                 // Kleiner Schwung nach oben, damit man nicht sofort absackt.
-                m_Velocity.y = Mathf.Max(m_Velocity.y, 1.5f);
+                m_Velocity.y = Mathf.Max(m_Velocity.y, 2.5f);
             }
 
             // ---- Sliden starten / beenden ----
             if (!m_Sliding && m_Grounded && !jumpNow && crouchHeld
-                && (crouchPressed || Time.time - m_LandTime <= 0.1f)
                 && horizontal.magnitude >= slideMinStartSpeed)
             {
                 m_Sliding = true;
@@ -497,22 +498,36 @@ namespace Project1v1.Player
         private bool FindWall(out Vector3 normal)
         {
             normal = Vector3.zero;
-            Vector3 origin = transform.position + Vector3.up * (m_CurrentHeight * 0.5f);
-            float distance = m_Controller.radius + 0.45f;
+            float distance = m_Controller.radius + 0.6f;
             bool found = false;
             float best = float.MaxValue;
-            foreach (var dir in new[] { transform.right, -transform.right })
+            Vector3 right = transform.right, fwd = transform.forward;
+            Vector3[] dirs = { right, -right, (right + fwd).normalized, (-right + fwd).normalized,
+                               (right - fwd).normalized, (-right - fwd).normalized };
+            // In zwei Höhen prüfen (Hüfte und Brust), damit auch halbhohe Kanten zählen.
+            for (int h = 0; h < 2; h++)
             {
-                if (Physics.Raycast(origin, dir, out var hit, distance, ~0, QueryTriggerInteraction.Ignore)
-                    && hit.collider != m_Controller && Mathf.Abs(hit.normal.y) < 0.3f
-                    && hit.collider.GetComponent<NetworkPlayer>() == null
-                    && hit.distance < best)
+                Vector3 origin = transform.position + Vector3.up * (m_CurrentHeight * (h == 0 ? 0.4f : 0.75f));
+                foreach (var dir in dirs)
                 {
-                    best = hit.distance;
-                    normal = hit.normal;
-                    found = true;
+                    if (Physics.Raycast(origin, dir, out var hit, distance, ~0, QueryTriggerInteraction.Ignore)
+                        && hit.collider != m_Controller && Mathf.Abs(hit.normal.y) < 0.3f
+                        && hit.collider.GetComponentInParent<NetworkPlayer>() == null
+                        && hit.distance < best)
+                    {
+                        best = hit.distance;
+                        normal = hit.normal;
+                        found = true;
+                    }
                 }
             }
+            // Zusätzlich: gerade in der Luft seitlich gegen eine Wand gestoßen?
+            if (!found && Time.time - m_LastWallHitTime < 0.1f)
+            {
+                normal = m_LastWallHitNormal;
+                found = true;
+            }
+            if (found) { normal.y = 0f; normal = normal.normalized; }
             return found;
         }
 
@@ -526,6 +541,11 @@ namespace Project1v1.Player
         private void OnControllerColliderHit(ControllerColliderHit hit)
         {
             if (hit.normal.y > 0.5f) m_GroundNormal = hit.normal;
+            else if (Mathf.Abs(hit.normal.y) < 0.3f && hit.collider.GetComponentInParent<NetworkPlayer>() == null)
+            {
+                m_LastWallHitNormal = hit.normal;
+                m_LastWallHitTime = Time.time;
+            }
         }
 
         // ---------- Ducken ----------
