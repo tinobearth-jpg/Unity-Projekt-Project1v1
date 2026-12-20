@@ -82,6 +82,8 @@ Tipp: Am einfachsten testet ihr mit einem **Build** (Schritt 3, Variante B): Ein
 | Strg oder C | Ducken (in der Luft: Beine anziehen, so kommt man auf höhere Kisten) |
 | Shift + W, dann Strg oder C | **Sliden**: bei vollem Tempo (ab 8 m/s, also beim Sprinten oder Bunnyhoppen) rutscht man ein Stück mit Schub. Auch in der Luft drücken, dann slidet man bei der Landung. Bergab wird man schneller. Aus dem Slide springen behält das Tempo |
 | W halten, seitlich an eine Wand springen | **Wallrun**: man läuft bis 1,6 s an der Wand entlang. Leertaste = Absprung von der Wand |
+| V | Third Person an/aus (Kamera hinter dem Spieler) |
+| B | Test-Bot (gelb) 4 m vor dir hinstellen, nochmal B = versetzen. Steht nur rum und ist nur auf deinem PC zu sehen |
 | ESC | Maus freigeben, Menü zeigen (Trennen) |
 | Linksklick ins Bild | Maus wieder einfangen |
 
