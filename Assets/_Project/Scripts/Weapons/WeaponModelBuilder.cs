@@ -20,7 +20,12 @@ namespace Project1v1.Weapons
 
         public static Transform Build(WeaponKind kind, Transform parent)
         {
-            return kind == WeaponKind.Sniper ? BuildSniper(parent) : BuildPistol(parent);
+            switch (kind)
+            {
+                case WeaponKind.Sniper: return BuildSniper(parent);
+                case WeaponKind.Knife: return BuildKnife(parent);
+                default: return BuildPistol(parent);
+            }
         }
 
         /// <summary>Schweres Repetier-Scharfschützengewehr mit Zielfernrohr (ca. 1,15 m lang).</summary>
@@ -70,6 +75,24 @@ namespace Project1v1.Weapons
             BlockModel.Box(root, "Laufmuendung", new Vector3(0f, 0.055f, 0.196f), new Vector3(0.02f, 0.02f, 0.01f), Black);
 
             AddMuzzle(root, new Vector3(0f, 0.055f, 0.2f));
+            return root;
+        }
+
+        /// <summary>Kampfmesser (ca. 0,3 m), Klinge zeigt nach vorne.</summary>
+        public static Transform BuildKnife(Transform parent)
+        {
+            var root = new GameObject("Messer").transform;
+            root.SetParent(parent, false);
+
+            BlockModel.Box(root, "Griff", new Vector3(0f, 0f, 0f), new Vector3(0.03f, 0.035f, 0.12f), Black);
+            BlockModel.Box(root, "Griff_Rillen", new Vector3(0f, 0f, 0f), new Vector3(0.034f, 0.025f, 0.08f), new Color(0.15f, 0.15f, 0.15f));
+            BlockModel.Box(root, "Knauf", new Vector3(0f, 0f, -0.065f), new Vector3(0.035f, 0.04f, 0.015f), Metal);
+            BlockModel.Box(root, "Parierstange", new Vector3(0f, 0f, 0.065f), new Vector3(0.03f, 0.075f, 0.012f), Metal);
+            BlockModel.Box(root, "Klinge", new Vector3(0f, 0.008f, 0.15f), new Vector3(0.006f, 0.035f, 0.16f), MetalLight);
+            BlockModel.Box(root, "Klinge_Ruecken", new Vector3(0f, 0.026f, 0.13f), new Vector3(0.008f, 0.006f, 0.12f), Metal);
+            BlockModel.Box(root, "Spitze", new Vector3(0f, 0.0f, 0.235f), new Vector3(0.005f, 0.02f, 0.025f), MetalLight, new Vector3(20f, 0f, 0f));
+
+            AddMuzzle(root, new Vector3(0f, 0.005f, 0.24f));
             return root;
         }
 

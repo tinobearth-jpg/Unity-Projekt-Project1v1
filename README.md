@@ -77,17 +77,17 @@ Tipp: Am einfachsten testet ihr mit einem **Build** (Schritt 3, Variante B): Ein
 |---|---|
 | W A S D | Laufen (relativ zur Blickrichtung) |
 | Maus | Umsehen |
-| Leertaste | Springen. **W + Leertaste gedrückt halten = Bunnyhop**: springt bei jeder Landung sofort weiter und wird mit jedem Sprung etwas schneller (bis 13 m/s). Unten steht dann „Bunnyhop x…“ |
+| Leertaste | Springen. **W + Leertaste gedrückt halten = Bunnyhop**: springt bei jeder Landung sofort weiter und wird mit jedem Sprung etwas schneller (bis 18 m/s, Höchsttempo insgesamt 21 m/s). Unten steht dann „Bunnyhop x…“ |
 | Shift | Sprinten (nur vorwärts) |
 | Strg oder C | Ducken (in der Luft: Beine anziehen, so kommt man auf höhere Kisten) |
-| Shift + W, dann Strg oder C | **Sliden**: bei vollem Tempo (ab 8 m/s, also beim Sprinten oder Bunnyhoppen) rutscht man ein Stück mit Schub. Auch in der Luft drücken, dann slidet man bei der Landung. Bergab wird man schneller. Aus dem Slide springen behält das Tempo |
+| Shift + W, dann Strg oder C | **Sliden**: bei vollem Tempo (ab 8 m/s, also beim Sprinten oder Bunnyhoppen) rutscht man ein Stück mit Schub (bis 18 m/s). Auch in der Luft drücken, dann slidet man bei der Landung. Bergab wird man schneller. Aus dem Slide springen behält das Tempo |
 | W halten, seitlich an eine Wand springen | **Wallrun**: man läuft bis 1,6 s an der Wand entlang. Leertaste = Absprung von der Wand |
 | V | Third Person an/aus (Kamera hinter dem Spieler) |
 | B | Test-Bot (gelb) 4 m vor dir hinstellen, nochmal B = versetzen. Steht nur rum und ist nur auf deinem PC zu sehen |
 | Linksklick | Schießen |
 | Rechtsklick | Zielfernrohr (nur Sniper). Nach jedem Schuss geht es kurz raus und automatisch wieder rein |
 | R | Nachladen |
-| 1 / 2 / Q / Mausrad | Waffe wechseln: 1 = Sniper, 2 = Pistole, Q = letzte Waffe |
+| 1 / 2 / 3 / Q / Mausrad | Waffe wechseln: 1 = Sniper, 2 = Pistole, 3 = Messer, Q = letzte Waffe |
 | ESC | Maus freigeben, Menü zeigen (Trennen) |
 | Linksklick ins Bild | Maus wieder einfangen |
 
@@ -105,6 +105,7 @@ Wer aus der Arena fällt, landet wieder am Spawn.
 |---|---|---|---|---|
 | **Sniper** (Repetierer mit Zielfernrohr) | 115 (= tot) | 172 | 5 / 30 | ohne Zielfernrohr und in Bewegung sehr ungenau, langsamer laufen |
 | **Pistole** (schwere Halbautomatik) | 54 | 124 (= tot) | 7 / 35 | genau im Stehen, ungenau beim Laufen und Springen |
+| **Messer** | Links 40 / Rechts 65 | von hinten x3 | – | Reichweite 2,2 m, **10 % schneller laufen** |
 
 - Jeder hat **100 HP**. Den Treffer berechnet der **Server/Host**, damit niemand schummeln kann.
 - Bei 0 HP: Kill-Meldung oben rechts, Kills/Tode oben in der Mitte, sofortiger Respawn mit voller Munition.

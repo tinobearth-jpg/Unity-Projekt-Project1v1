@@ -43,6 +43,13 @@ namespace Project1v1.Weapons
         [Tooltip("Streuung ohne Zielfernrohr (Sniper aus der Hüfte ist ungenau).")]
         public float unscopedSpread = 0f;
 
+        [Header("Nahkampf (nur Messer)")]
+        [Tooltip("Rechtsklick: starker Stich.")]
+        public int altDamage = 65;
+        public float altFireInterval = 1f;
+        [Tooltip("Faktor, wenn man von hinten trifft.")]
+        public float backstabMultiplier = 3f;
+
         [Header("Gefühl")]
         [Tooltip("Rückstoß: Kamera springt so viele Grad nach oben.")]
         public float recoilKick = 2f;
@@ -75,6 +82,31 @@ namespace Project1v1.Weapons
             scopedMoveSpeedMultiplier = 0.55f,
         };
 
+        public static WeaponDefinition DefaultKnife() => new WeaponDefinition
+        {
+            displayName = "Messer",
+            kind = WeaponKind.Knife,
+            damage = 40,
+            headshotMultiplier = 1f,
+            range = 2.2f,
+            fireInterval = 0.45f,
+            magazineSize = 0,
+            reserveAmmo = 0,
+            reloadTime = 0f,
+            drawTime = 0.35f,
+            baseSpread = 0f,
+            movingSpread = 0f,
+            airSpread = 0f,
+            crouchSpreadFactor = 1f,
+            hasScope = false,
+            altDamage = 65,
+            altFireInterval = 1f,
+            backstabMultiplier = 3f,
+            recoilKick = 0f,
+            moveSpeedMultiplier = 1.1f,
+            scopedMoveSpeedMultiplier = 1.1f,
+        };
+
         public static WeaponDefinition DefaultPistol() => new WeaponDefinition
         {
             displayName = "Pistole",
@@ -102,5 +134,6 @@ namespace Project1v1.Weapons
     {
         Sniper,
         Pistol,
+        Knife,
     }
 }
