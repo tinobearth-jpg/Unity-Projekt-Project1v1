@@ -220,6 +220,17 @@ namespace Project1v1.Network
                 SetStatus("Host konnte nicht gestartet werden (Port belegt?).", true);
         }
 
+        /// <summary>Host starten und sofort einen Übungs-Bot als Gegner dazu (Runden laufen wie im echten Match).</summary>
+        private void StartBotMatch()
+        {
+            StartHost();
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
+            {
+                PracticeBot.Spawn();
+                SetStatus("Übungsmatch gegen den Bot gestartet.", false);
+            }
+        }
+
         private void StartClient()
         {
             CommitName();
@@ -454,6 +465,7 @@ namespace Project1v1.Network
 
             if (Btn("Spiel hosten", MenuUI.BigButton, 64)) { CommitName(); m_Page = Page.Host; SetStatus("", false); }
             if (Btn("Spiel beitreten", MenuUI.BigButton, 64)) { CommitName(); m_Page = Page.Join; SetStatus("", false); }
+            if (Btn("Gegen Bot üben", MenuUI.BigButton, 64)) StartBotMatch();
             if (Btn("Einstellungen", MenuUI.BigButton, 64)) { CommitName(); m_SettingsReturn = Page.Main; m_Page = Page.Settings; }
             if (Btn("Beenden", MenuUI.BigButton, 64)) QuitGame();
 
@@ -572,6 +584,16 @@ namespace Project1v1.Network
             GUILayout.Space(MenuUI.S(16));
 
             if (Btn("Weiter", MenuUI.AccentButton, 60)) ResumeGame();
+            // Übungs-Bot: nur als Host, solange kein echter Mitspieler da ist.
+            if (nm.IsServer && nm.ConnectedClientsIds.Count < MaxPlayers)
+            {
+                var bot = RoundSystem.Instance.Bot;
+                if (bot == null)
+                {
+                    if (Btn("Bot hinzufügen", MenuUI.Button, 56)) { PracticeBot.Spawn(); ResumeGame(); }
+                }
+                else if (Btn("Bot entfernen", MenuUI.Button, 56)) bot.Remove();
+            }
             if (Btn("Einstellungen", MenuUI.Button, 56)) { m_SettingsReturn = Page.Pause; m_Page = Page.Settings; }
             if (Btn("Verbindung trennen", MenuUI.Button, 56)) Disconnect();
             if (Btn("Spiel beenden", MenuUI.Button, 56)) QuitGame();

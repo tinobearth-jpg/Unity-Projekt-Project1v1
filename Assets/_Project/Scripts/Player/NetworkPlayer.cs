@@ -162,6 +162,9 @@ namespace Project1v1.Player
         private float m_BobTimer;
         private float m_LandingDip;
         private Vector3 m_SpawnPosition;
+        private bool m_TeleportToSpawnPending;
+        /// <summary>Team 0 = Host (blau), Team 1 = Client (rot).</summary>
+        public int Team => OwnerClientId == Unity.Netcode.NetworkManager.ServerClientId ? 0 : 1;
         private Transform m_Model;
 
         // ---------- Für Waffen & Co. (PlayerCombat) ----------
@@ -218,6 +221,14 @@ namespace Project1v1.Player
 
             m_SpawnPosition = transform.position;
             m_SpawnRotation = transform.rotation;
+            // Team fest zuordnen (Host = blau/Team 0, Client = rot/Team 1) und den Spawnpunkt der Szene nehmen.
+            // So landet man immer auf seiner Plattform, auch wenn der Server keine Position mitgeschickt hat.
+            if (Project1v1.Network.SpawnPoints.TryGet(Team, out var spawnPos, out var spawnRot))
+            {
+                m_SpawnPosition = spawnPos;
+                m_SpawnRotation = spawnRot;
+                m_TeleportToSpawnPending = true;
+            }
 
             // Die Szenenkamera wird zur Ego-Kamera.
             m_Camera = Camera.main;
@@ -247,6 +258,13 @@ namespace Project1v1.Player
                 // Gegner: nur die Duck-Höhe weich nachziehen.
                 UpdateHeight(m_IsCrouching.Value, false);
                 return;
+            }
+
+            // Gleich nach dem Spawnen einmal auf den eigenen Spawnpunkt setzen.
+            if (m_TeleportToSpawnPending)
+            {
+                m_TeleportToSpawnPending = false;
+                Respawn();
             }
 
             // Mit Hauptmenü (ConnectionMenu) regelt das Menü ESC und Mausfang selbst.
