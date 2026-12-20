@@ -1,0 +1,229 @@
+using System.Collections.Generic;
+using Project1v1.Player;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace Project1v1.Weapons
+{
+    public enum RoundPhase
+    {
+        /// <summary>Nur ein Spieler da: freies Üben, keine Runden.</summary>
+        Warmup,
+        Playing,
+        /// <summary>Kurze Pause nach einem Kill, danach neue Runde.</summary>
+        RoundOver,
+        /// <summary>Jemand hat 11 Runden gewonnen. Nach einer Pause startet ein neues Match.</summary>
+        MatchOver,
+    }
+
+    /// <summary>
+    /// Rundensystem für das 1v1: Wer den anderen tötet, gewinnt die Runde.
+    /// Wer zuerst <see cref="WinsNeeded"/> Runden gewinnt, gewinnt das Match.
+    ///
+    /// Der SERVER entscheidet alles (Rundensieg, Pausen, Neustart) und schickt den Stand per RPC an alle.
+    /// Die gewonnenen Runden stehen in PlayerCombat.RoundWins (NetworkVariable, kommt also automatisch an).
+    /// Dieses Objekt wird automatisch erzeugt; es muss nicht in die Szene gelegt werden.
+    /// </summary>
+    public class RoundSystem : MonoBehaviour
+    {
+        public const int WinsNeeded = 11;
+        public const float RoundOverPause = 3f;
+        public const float MatchOverPause = 10f;
+
+        private static RoundSystem s_Instance;
+
+        public static RoundSystem Instance
+        {
+            get
+            {
+                if (s_Instance == null)
+                    s_Instance = new GameObject("RoundSystem").AddComponent<RoundSystem>();
+                return s_Instance;
+            }
+        }
+
+        // Stand (auf allen PCs gleich, kommt vom Server)
+        public RoundPhase Phase { get; private set; } = RoundPhase.Warmup;
+        public int Round { get; private set; }
+        private ulong m_LastWinnerId;
+        private float m_LocalPhaseEnd;
+
+        // Nur Server
+        private float m_ServerPhaseEnd;
+
+        /// <summary>Darf gerade Schaden gemacht werden? (Nicht in den Pausen.)</summary>
+        public bool DamageAllowed => Phase == RoundPhase.Playing || Phase == RoundPhase.Warmup;
+
+        private static bool IsServer => NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer
+                                        && NetworkManager.Singleton.IsListening;
+
+        private static bool IsConnected => NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening
+                                           && (NetworkManager.Singleton.IsServer || NetworkManager.Singleton.IsConnectedClient);
+
+        // ================= Server =================
+
+        private void Update()
+        {
+            if (!IsServer) return;
+
+            var players = AllPlayers();
+            if (players.Count < 2)
+            {
+                if (Phase != RoundPhase.Warmup) SetPhase(RoundPhase.Warmup, 0ul, 0f);
+                return;
+            }
+
+            if (Phase == RoundPhase.Warmup)
+            {
+                // Der zweite Spieler ist da: Match startet.
+                ResetMatch();
+                return;
+            }
+
+            if ((Phase == RoundPhase.RoundOver || Phase == RoundPhase.MatchOver) && Time.time >= m_ServerPhaseEnd)
+            {
+                if (Phase == RoundPhase.MatchOver) ResetMatch();
+                else StartRound();
+            }
+        }
+
+        /// <summary>Server: Ein Spieler ist gestorben.</summary>
+        public void ServerOnKill(PlayerCombat victim, PlayerCombat attacker)
+        {
+            if (!IsServer || Phase != RoundPhase.Playing) return;
+
+            // Selbst getötet? Dann bekommt der andere die Runde.
+            PlayerCombat winner = attacker;
+            if (winner == null || winner == victim)
+            {
+                winner = null;
+                foreach (var p in AllPlayers())
+                    if (p != victim) { winner = p; break; }
+            }
+            if (winner == null) return;
+
+            winner.ServerAddRoundWin();
+            if (winner.RoundWins >= WinsNeeded)
+                SetPhase(RoundPhase.MatchOver, winner.OwnerClientId, MatchOverPause);
+            else
+                SetPhase(RoundPhase.RoundOver, winner.OwnerClientId, RoundOverPause);
+        }
+
+        private void ResetMatch()
+        {
+            Round = 0;
+            foreach (var p in AllPlayers()) p.ServerResetRoundWins();
+            StartRound();
+        }
+
+        private void StartRound()
+        {
+            Round++;
+            foreach (var p in AllPlayers()) p.ServerResetForRound();
+            SetPhase(RoundPhase.Playing, 0ul, 0f);
+        }
+
+        private void SetPhase(RoundPhase phase, ulong winnerId, float duration)
+        {
+            Phase = phase;
+            m_ServerPhaseEnd = Time.time + duration;
+            var players = AllPlayers();
+            if (players.Count > 0)
+                players[0].BroadcastRoundState((int)phase, Round, winnerId, duration);
+        }
+
+        private static List<PlayerCombat> AllPlayers()
+        {
+            var list = new List<PlayerCombat>();
+            foreach (var p in FindObjectsByType<PlayerCombat>(FindObjectsSortMode.None))
+                if (p.IsSpawned) list.Add(p);
+            return list;
+        }
+
+        // ================= Alle PCs =================
+
+        /// <summary>Kommt per RPC vom Server.</summary>
+        public void ApplyState(RoundPhase phase, int round, ulong winnerId, float duration)
+        {
+            Phase = phase;
+            Round = round;
+            m_LastWinnerId = winnerId;
+            m_LocalPhaseEnd = Time.time + duration;
+        }
+
+        private void OnGUI()
+        {
+            if (!IsConnected) return;
+
+            PlayerCombat host = null, client = null;
+            foreach (var p in AllPlayers())
+            {
+                if (p.OwnerClientId == NetworkManager.ServerClientId) host = p;
+                else client = p;
+            }
+
+            float w = Screen.width, h = Screen.height, cx = w * 0.5f;
+            var center = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 15 };
+            var score = new GUIStyle(center) { fontSize = 26, fontStyle = FontStyle.Bold };
+
+            // ---- Leiste oben ----
+            const float barW = 420f, barH = 46f;
+            var bar = new Rect(cx - barW * 0.5f, 6f, barW, barH);
+            DrawRect(bar, new Color(0f, 0f, 0f, 0.55f));
+
+            Color hostColor = host != null ? host.TeamColor : new Color(0.2f, 0.5f, 1f);
+            Color clientColor = client != null ? client.TeamColor : new Color(1f, 0.3f, 0.25f);
+            DrawRect(new Rect(bar.x, bar.y, 8f, barH), hostColor);
+            DrawRect(new Rect(bar.xMax - 8f, bar.y, 8f, barH), clientColor);
+
+            GUI.Label(new Rect(bar.x + 14f, bar.y, 110f, barH), Label("Host", host), new GUIStyle(center) { alignment = TextAnchor.MiddleLeft });
+            GUI.Label(new Rect(bar.xMax - 124f, bar.y, 110f, barH), Label("Client", client), new GUIStyle(center) { alignment = TextAnchor.MiddleRight });
+            GUI.Label(new Rect(cx - 90f, bar.y - 4f, 180f, 34f),
+                $"{(host != null ? host.RoundWins : 0)}  :  {(client != null ? client.RoundWins : 0)}", score);
+            string sub = Phase == RoundPhase.Warmup ? "Warte auf 2. Spieler" : $"Runde {Mathf.Max(Round, 1)}  ·  bis {WinsNeeded}";
+            GUI.Label(new Rect(cx - 120f, bar.y + 26f, 240f, 20f), sub, new GUIStyle(center) { fontSize = 12 });
+
+            // ---- Banner in der Mitte ----
+            if (Phase == RoundPhase.RoundOver || Phase == RoundPhase.MatchOver)
+            {
+                bool match = Phase == RoundPhase.MatchOver;
+                string winner = NameOf(m_LastWinnerId);
+                int seconds = Mathf.Max(0, Mathf.CeilToInt(m_LocalPhaseEnd - Time.time));
+                string title = match ? $"{winner} gewinnt das Match!" : $"{winner} gewinnt die Runde";
+                string info = match
+                    ? $"{(host != null ? host.RoundWins : 0)} : {(client != null ? client.RoundWins : 0)}   ·   Neues Match in {seconds} s"
+                    : $"Nächste Runde in {seconds} s";
+
+                var banner = new Rect(cx - 300f, h * 0.28f, 600f, 90f);
+                DrawRect(banner, new Color(0f, 0f, 0f, 0.6f));
+                var old = GUI.color;
+                GUI.color = m_LastWinnerId == NetworkManager.ServerClientId ? hostColor : clientColor;
+                GUI.Label(new Rect(banner.x, banner.y + 8f, banner.width, 45f), title,
+                    new GUIStyle(center) { fontSize = match ? 34 : 28, fontStyle = FontStyle.Bold });
+                GUI.color = old;
+                GUI.Label(new Rect(banner.x, banner.y + 55f, banner.width, 25f), info, new GUIStyle(center) { fontSize = 17 });
+            }
+        }
+
+        private static string Label(string role, PlayerCombat p)
+        {
+            if (p == null) return role + " (fehlt)";
+            return p.IsOwner ? role + " (du)" : role;
+        }
+
+        private static string NameOf(ulong clientId)
+        {
+            string role = clientId == NetworkManager.ServerClientId ? "Host" : "Client";
+            bool me = NetworkManager.Singleton != null && NetworkManager.Singleton.LocalClientId == clientId;
+            return me ? "Du" : role;
+        }
+
+        private static void DrawRect(Rect r, Color c)
+        {
+            var old = GUI.color;
+            GUI.color = c;
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+    }
+}

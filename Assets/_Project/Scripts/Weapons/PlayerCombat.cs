@@ -41,6 +41,7 @@ namespace Project1v1.Weapons
         private readonly NetworkVariable<int> m_Health = new NetworkVariable<int>(MaxHealth);
         private readonly NetworkVariable<int> m_Kills = new NetworkVariable<int>(0);
         private readonly NetworkVariable<int> m_Deaths = new NetworkVariable<int>(0);
+        private readonly NetworkVariable<int> m_RoundWins = new NetworkVariable<int>(0);
         private readonly NetworkVariable<int> m_WeaponIndex = new NetworkVariable<int>(
             0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
@@ -76,6 +77,9 @@ namespace Project1v1.Weapons
 
         private WeaponDefinition Current => weapons[Mathf.Clamp(m_WeaponIndex.Value, 0, weapons.Count - 1)];
         public int Health => m_Health.Value;
+        public int RoundWins => m_RoundWins.Value;
+        public Color TeamColor => OwnerClientId == Unity.Netcode.NetworkManager.ServerClientId
+            ? m_Player.hostColor : m_Player.clientColor;
 
         private void Awake()
         {
@@ -89,6 +93,7 @@ namespace Project1v1.Weapons
 
         public override void OnNetworkSpawn()
         {
+            _ = RoundSystem.Instance; // Rundensystem anlegen (Anzeige oben, auf dem Server auch die Logik)
             BuildWorldModels();
             m_WeaponIndex.OnValueChanged += OnWeaponChanged;
             m_Health.OnValueChanged += OnHealthChanged;
@@ -389,6 +394,7 @@ namespace Project1v1.Weapons
 
         private void ApplyDamageServer(int damage, PlayerCombat attacker, bool headshot, int weaponIndex)
         {
+            if (!RoundSystem.Instance.DamageAllowed) return; // Pause zwischen den Runden
             int hp = m_Health.Value - damage;
             if (hp > 0)
             {
@@ -402,6 +408,28 @@ namespace Project1v1.Weapons
             m_Health.Value = MaxHealth;
             KillFeedRpc(attacker.OwnerClientId, OwnerClientId, headshot, weaponIndex);
             DiedRpc();
+            RoundSystem.Instance.ServerOnKill(this, attacker);
+        }
+
+        // ================= Runden (vom RoundSystem auf dem Server aufgerufen) =================
+
+        public void ServerAddRoundWin() => m_RoundWins.Value++;
+        public void ServerResetRoundWins() => m_RoundWins.Value = 0;
+
+        /// <summary>Neue Runde: volles Leben, zurück zum Spawn, volle Munition.</summary>
+        public void ServerResetForRound()
+        {
+            m_Health.Value = MaxHealth;
+            DiedRpc();
+        }
+
+        public void BroadcastRoundState(int phase, int round, ulong winnerId, float duration)
+            => RoundStateRpc(phase, round, winnerId, duration);
+
+        [Rpc(SendTo.Everyone)]
+        private void RoundStateRpc(int phase, int round, ulong winnerId, float duration)
+        {
+            RoundSystem.Instance.ApplyState((RoundPhase)phase, round, winnerId, duration);
         }
 
         // ================= RPCs an die Clients =================
@@ -628,7 +656,7 @@ namespace Project1v1.Weapons
                 new GUIStyle(small) { alignment = TextAnchor.LowerRight });
 
             // Kills und Tode oben in der Mitte
-            GUI.Label(new Rect(cx - 100f, 10f, 200f, 25f), $"Kills {m_Kills.Value}   Tode {m_Deaths.Value}",
+            GUI.Label(new Rect(cx - 100f, 56f, 200f, 25f), $"Kills {m_Kills.Value}   Tode {m_Deaths.Value}",
                 new GUIStyle(small) { alignment = TextAnchor.UpperCenter });
 
             // Kill-Meldungen oben rechts
