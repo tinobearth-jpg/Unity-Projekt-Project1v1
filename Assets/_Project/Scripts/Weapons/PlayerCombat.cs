@@ -639,14 +639,27 @@ namespace Project1v1.Weapons
                 var holder = new GameObject(weapons[i].displayName).transform;
                 holder.SetParent(m_ViewRoot, false);
                 WeaponModelBuilder.Build(weapons[i].kind, holder);
-                // Hand und Ärmel, die die Waffe halten
-                BlockModel.Box(holder, "Hand", new Vector3(0.005f, -0.035f, -0.02f), new Vector3(0.07f, 0.07f, 0.09f), glove);
-                BlockModel.Box(holder, "Aermel", new Vector3(0.02f, -0.07f, -0.2f), new Vector3(0.085f, 0.085f, 0.28f), sleeve, new Vector3(-10f, 0f, 0f));
+                BuildViewHand(holder, glove, sleeve);
                 foreach (var r in holder.GetComponentsInChildren<Renderer>())
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 m_ViewModels[i] = holder;
             }
             ShowViewModel(m_WeaponIndex.Value);
+        }
+
+        /// <summary>Handschuh mit Fingern, Ärmel mit Bündchen und Uhr: hält die Waffe in der Ego-Sicht.</summary>
+        private static void BuildViewHand(Transform holder, Color glove, Color sleeve)
+        {
+            var knuckle = glove * 1.4f;
+            knuckle.a = 1f;
+            BlockModel.Box(holder, "Hand", new Vector3(0.005f, -0.035f, -0.02f), new Vector3(0.068f, 0.07f, 0.085f), glove, Surface.Rubber);
+            BlockModel.Box(holder, "Handruecken_Schutz", new Vector3(0.037f, -0.03f, -0.015f), new Vector3(0.008f, 0.05f, 0.06f), knuckle, Surface.Plastic);
+            for (int f = 0; f < 3; f++)
+                BlockModel.Box(holder, "Finger", new Vector3(-0.03f, -0.02f - f * 0.02f, 0.005f), new Vector3(0.022f, 0.017f, 0.04f), glove, Surface.Rubber);
+            BlockModel.Box(holder, "Daumen", new Vector3(-0.028f, 0.005f, -0.01f), new Vector3(0.02f, 0.02f, 0.05f), glove, Surface.Rubber, new Vector3(0f, 20f, 0f));
+            BlockModel.RoundLimb(holder, "Unterarm", new Vector3(0.01f, -0.045f, -0.06f), new Vector3(0.03f, -0.09f, -0.3f), 0.075f, sleeve, Surface.Cloth);
+            BlockModel.Cylinder(holder, "Buendchen", new Vector3(0.012f, -0.05f, -0.08f), 0.078f, 0.03f, glove, Surface.Rubber, new Vector3(-10f, 0f, 0f));
+            BlockModel.Box(holder, "Uhr", new Vector3(0.012f, -0.012f, -0.1f), new Vector3(0.035f, 0.012f, 0.035f), new Color(0.08f, 0.08f, 0.09f), Surface.Plastic, new Vector3(-10f, 0f, 0f));
         }
 
         private void OnWeaponChanged(int previous, int current)
