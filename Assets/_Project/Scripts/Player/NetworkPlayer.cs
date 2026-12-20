@@ -155,6 +155,29 @@ namespace Project1v1.Player
         private float m_BobTimer;
         private float m_LandingDip;
         private Vector3 m_SpawnPosition;
+        private Transform m_Model;
+
+        // ---------- Für Waffen & Co. (PlayerCombat) ----------
+        public Camera ViewCamera => m_Camera;
+        public bool IsThirdPerson => m_ThirdPerson;
+        public bool IsGrounded => m_Grounded;
+        public bool IsCrouching => m_IsCrouching.Value;
+        public float HorizontalSpeed => new Vector3(m_Velocity.x, 0f, m_Velocity.z).magnitude;
+        public float CurrentHeight => m_CurrentHeight;
+        /// <summary>Punkt in der rechten Hand des Modells, an dem die Waffe hängt.</summary>
+        public Transform WeaponAnchor { get; private set; }
+        /// <summary>Sichtfeld erzwingen (z. B. Zielfernrohr). 0 = normal.</summary>
+        public float FovOverride { get; set; }
+        /// <summary>Lauftempo-Faktor (z. B. mit schwerer Waffe langsamer).</summary>
+        public float SpeedMultiplier { get; set; } = 1f;
+        /// <summary>Mausempfindlichkeit-Faktor (z. B. im Zielfernrohr kleiner).</summary>
+        public float LookMultiplier { get; set; } = 1f;
+        public bool HideCrosshair { get; set; }
+
+        /// <summary>Rückstoß: Blick springt um 'degrees' nach oben.</summary>
+        public void AddRecoil(float degrees) => m_Pitch = Mathf.Clamp(m_Pitch - degrees, -89f, 89f);
+        public void RespawnAtSpawn() => Respawn();
+        public void RefreshBodyVisibility() { if (IsOwner) SetOwnBodyVisible(m_ThirdPerson); }
         private Quaternion m_SpawnRotation;
 
         private void Awake()
@@ -162,6 +185,12 @@ namespace Project1v1.Player
             m_Controller = GetComponent<CharacterController>();
             m_Body = transform.Find("Body");
             m_Visor = transform.Find("Visor");
+
+            // Blockfigur statt Kapsel: alte Kapsel und Visier nur noch ausblenden.
+            m_Model = PlayerModelBuilder.Build(transform, Color.gray);
+            WeaponAnchor = m_Model.Find(PlayerModelBuilder.WeaponAnchorName);
+            if (m_Body != null && m_Body.TryGetComponent<Renderer>(out var bodyR)) bodyR.enabled = false;
+            if (m_Visor != null && m_Visor.TryGetComponent<Renderer>(out var visorR)) visorR.enabled = false;
             m_CurrentHeight = standingHeight;
             ApplyHeight(m_CurrentHeight);
         }
@@ -172,6 +201,7 @@ namespace Project1v1.Player
             var color = OwnerClientId == Unity.Netcode.NetworkManager.ServerClientId ? hostColor : clientColor;
             foreach (var r in colorRenderers)
                 if (r != null) r.material.color = color;
+            BlockModel.ApplyTeamColor(m_Model, color);
 
             gameObject.name = IsOwner ? "Player (ich)" : $"Player {OwnerClientId}";
 
@@ -229,7 +259,7 @@ namespace Project1v1.Player
             // ---- Umsehen ----
             if (hasControl)
             {
-                Vector2 look = ReadLook() * mouseSensitivity;
+                Vector2 look = ReadLook() * (mouseSensitivity * LookMultiplier);
                 transform.Rotate(0f, look.x, 0f);
                 m_Pitch = Mathf.Clamp(m_Pitch - look.y, -89f, 89f);
             }
@@ -255,6 +285,7 @@ namespace Project1v1.Player
 
             float targetSpeed = wantCrouch ? crouchSpeed
                 : (hasControl && SprintHeld() && move.y > 0.1f ? sprintSpeed : walkSpeed);
+            targetSpeed *= SpeedMultiplier;
             float wishSpeed = targetSpeed * inputAmount;
 
             // ---- Springen (mit Coyote-Time, Sprung-Puffer und Bunnyhop) ----
@@ -494,7 +525,9 @@ namespace Project1v1.Player
 
             // Sichtfeld etwas weiter, wenn man schnell ist.
             float extra = speedFovBoost * Mathf.Clamp01((speed - walkSpeed) / (maxSpeed - walkSpeed));
-            m_Camera.fieldOfView = Mathf.Lerp(m_Camera.fieldOfView, fieldOfView + extra, dt * 8f);
+            m_Camera.fieldOfView = FovOverride > 0f
+                ? FovOverride
+                : Mathf.Lerp(m_Camera.fieldOfView, fieldOfView + extra, dt * 8f);
         }
 
         // ---------- Bewegungs-Mathematik ----------
@@ -578,8 +611,16 @@ namespace Project1v1.Player
 
                 foreach (var r in m_Dummy.GetComponentsInChildren<Renderer>())
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-                if (body != null && body.TryGetComponent<Renderer>(out var bodyRenderer))
-                    bodyRenderer.material.color = new Color(1f, 0.8f, 0.2f); // gelb = Bot
+                // Gelbe Weste = Bot. Stehende Pose für das Modell.
+                var dummyModel = m_Dummy.transform.Find(PlayerModelBuilder.RootName);
+                if (dummyModel != null)
+                {
+                    dummyModel.localScale = Vector3.one;
+                    var anchor = dummyModel.Find(PlayerModelBuilder.WeaponAnchorName);
+                    if (anchor != null) anchor.localScale = Vector3.one;
+                    BlockModel.ApplyTeamColor(dummyModel, new Color(1f, 0.8f, 0.2f));
+                }
+                m_Dummy.AddComponent<TrainingDummy>();
             }
 
             // 4 m vor dem Spieler auf den Boden stellen, Blick zum Spieler.
@@ -687,6 +728,13 @@ namespace Project1v1.Player
                 var p = m_Visor.localPosition;
                 m_Visor.localPosition = new Vector3(p.x, height - 0.45f, p.z);
             }
+            if (m_Model != null)
+            {
+                // Figur beim Ducken stauchen, die Waffe in der Hand aber nicht.
+                float k = height / standingHeight;
+                m_Model.localScale = new Vector3(1f, k, 1f);
+                if (WeaponAnchor != null) WeaponAnchor.localScale = new Vector3(1f, 1f / k, 1f);
+            }
         }
 
         private bool CanStandUp()
@@ -703,7 +751,12 @@ namespace Project1v1.Player
         private void Respawn()
         {
             m_Controller.enabled = false;
-            transform.SetPositionAndRotation(m_SpawnPosition, m_SpawnRotation);
+            // Teleport statt normaler Bewegung, damit der andere Spieler uns nicht quer über die Map gleiten sieht.
+            var netTransform = GetComponent<Unity.Netcode.Components.NetworkTransform>();
+            if (IsSpawned && netTransform != null && netTransform.CanCommitToTransform)
+                netTransform.Teleport(m_SpawnPosition, m_SpawnRotation, transform.localScale);
+            else
+                transform.SetPositionAndRotation(m_SpawnPosition, m_SpawnRotation);
             m_Controller.enabled = true;
             m_Velocity = Vector3.zero;
             m_Pitch = 0f;
@@ -718,7 +771,7 @@ namespace Project1v1.Player
             if (!IsSpawned || !IsOwner || Cursor.lockState != CursorLockMode.Locked) return;
 
             float cx = Screen.width * 0.5f, cy = Screen.height * 0.5f;
-            if (showCrosshair)
+            if (showCrosshair && !HideCrosshair)
             {
                 var old = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, 0.9f);
@@ -729,7 +782,7 @@ namespace Project1v1.Player
                 GUI.color = old;
             }
             GUI.Label(new Rect(10f, Screen.height - 30f, 400f, 25f),
-                m_ThirdPerson ? "V: Ego-Sicht   B: Bot hinstellen" : "V: Third Person   B: Bot hinstellen");
+                (m_ThirdPerson ? "V: Ego-Sicht" : "V: Third Person") + "   B: Bot   1/2: Waffe   R: Nachladen   Rechtsklick: Zielfernrohr");
 
             if (showSpeed)
             {
