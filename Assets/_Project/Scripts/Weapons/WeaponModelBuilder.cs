@@ -17,6 +17,14 @@ namespace Project1v1.Weapons
         private static readonly Color MetalLight = new Color(0.62f, 0.63f, 0.65f);
         private static readonly Color Black = new Color(0.06f, 0.06f, 0.06f);
         private static readonly Color Lens = new Color(0.25f, 0.45f, 0.55f);
+        private static readonly Color Wood = new Color(0.45f, 0.27f, 0.14f);
+        private static readonly Color WoodDark = new Color(0.32f, 0.19f, 0.1f);
+        private static readonly Color Sand = new Color(0.62f, 0.55f, 0.4f);
+        private static readonly Color Steel = new Color(0.8f, 0.82f, 0.85f);
+        private static readonly Color Wrap = new Color(0.45f, 0.08f, 0.1f);
+        private static readonly Color Gold = new Color(0.75f, 0.6f, 0.2f);
+        private static readonly Color White = new Color(0.85f, 0.86f, 0.88f);
+        private static readonly Color Glow = new Color(0.3f, 0.75f, 1f);
 
         public static Transform Build(WeaponKind kind, Transform parent)
         {
@@ -24,6 +32,12 @@ namespace Project1v1.Weapons
             {
                 case WeaponKind.Sniper: return BuildSniper(parent);
                 case WeaponKind.Knife: return BuildKnife(parent);
+                case WeaponKind.Scout: return BuildScout(parent);
+                case WeaponKind.Rifle: return BuildRifle(parent);
+                case WeaponKind.Katana: return BuildKatana(parent);
+                case WeaponKind.Shotgun: return BuildShotgun(parent);
+                case WeaponKind.Smg: return BuildSmg(parent);
+                case WeaponKind.Railgun: return BuildRailgun(parent);
                 default: return BuildPistol(parent);
             }
         }
@@ -78,21 +92,178 @@ namespace Project1v1.Weapons
             return root;
         }
 
-        /// <summary>Kampfmesser (ca. 0,3 m), Klinge zeigt nach vorne.</summary>
+        /// <summary>
+        /// Modernes taktisches Kampfmesser (ca. 0,32 m, eigenes Design): gummierter Griff mit Fingermulden,
+        /// schmale Parierstange, Klinge mit Hohlkehle, heller Schneidenfase, Sägerücken und schräger Spitze.
+        /// Die Klinge zeigt nach vorne (+Z), die Schneide nach unten.
+        /// </summary>
         public static Transform BuildKnife(Transform parent)
         {
             var root = new GameObject("Messer").transform;
             root.SetParent(parent, false);
 
-            BlockModel.Box(root, "Griff", new Vector3(0f, 0f, 0f), new Vector3(0.03f, 0.035f, 0.12f), Black);
-            BlockModel.Box(root, "Griff_Rillen", new Vector3(0f, 0f, 0f), new Vector3(0.034f, 0.025f, 0.08f), new Color(0.15f, 0.15f, 0.15f));
-            BlockModel.Box(root, "Knauf", new Vector3(0f, 0f, -0.065f), new Vector3(0.035f, 0.04f, 0.015f), Metal);
-            BlockModel.Box(root, "Parierstange", new Vector3(0f, 0f, 0.065f), new Vector3(0.03f, 0.075f, 0.012f), Metal);
-            BlockModel.Box(root, "Klinge", new Vector3(0f, 0.008f, 0.15f), new Vector3(0.006f, 0.035f, 0.16f), MetalLight);
-            BlockModel.Box(root, "Klinge_Ruecken", new Vector3(0f, 0.026f, 0.13f), new Vector3(0.008f, 0.006f, 0.12f), Metal);
-            BlockModel.Box(root, "Spitze", new Vector3(0f, 0.0f, 0.235f), new Vector3(0.005f, 0.02f, 0.025f), MetalLight, new Vector3(20f, 0f, 0f));
+            var grip = new Color(0.12f, 0.13f, 0.12f);
+            var gripTex = new Color(0.2f, 0.22f, 0.2f);
+            var accent = new Color(0.85f, 0.45f, 0.1f);
+            var bladeDark = new Color(0.32f, 0.33f, 0.35f);
+            var edge = new Color(0.88f, 0.9f, 0.93f);
 
-            AddMuzzle(root, new Vector3(0f, 0.005f, 0.24f));
+            // Griff: Grundkörper, Mulden, Struktur, Knauf mit Fangriemen-Öse
+            BlockModel.Box(root, "Griff", new Vector3(0f, -0.003f, -0.005f), new Vector3(0.028f, 0.032f, 0.125f), grip);
+            BlockModel.Box(root, "Griff_Bauch", new Vector3(0f, -0.016f, -0.01f), new Vector3(0.03f, 0.014f, 0.06f), grip);
+            for (int i = 0; i < 4; i++)
+                BlockModel.Box(root, "Fingermulde", new Vector3(0f, -0.022f, 0.035f - i * 0.025f), new Vector3(0.031f, 0.006f, 0.012f), Black);
+            for (int i = 0; i < 6; i++)
+                BlockModel.Box(root, "Griff_Struktur", new Vector3(0f, 0.012f, 0.045f - i * 0.018f), new Vector3(0.031f, 0.005f, 0.008f), gripTex);
+            BlockModel.Box(root, "Griff_Akzent", new Vector3(0f, 0.002f, -0.005f), new Vector3(0.032f, 0.004f, 0.1f), accent);
+            BlockModel.Box(root, "Knauf", new Vector3(0f, -0.002f, -0.075f), new Vector3(0.03f, 0.036f, 0.022f), Metal);
+            BlockModel.Box(root, "Knauf_Spitze", new Vector3(0f, -0.004f, -0.089f), new Vector3(0.018f, 0.022f, 0.012f), Metal, new Vector3(0f, 0f, 45f));
+            BlockModel.Box(root, "Oese", new Vector3(0f, 0.014f, -0.08f), new Vector3(0.033f, 0.008f, 0.008f), Black);
+
+            // Parierstange (unten länger als oben, leicht nach vorne geneigt)
+            BlockModel.Box(root, "Parierstange", new Vector3(0f, -0.004f, 0.062f), new Vector3(0.034f, 0.062f, 0.01f), Metal, new Vector3(-8f, 0f, 0f));
+            BlockModel.Box(root, "Parier_Unten", new Vector3(0f, -0.036f, 0.066f), new Vector3(0.022f, 0.012f, 0.012f), Metal, new Vector3(-25f, 0f, 0f));
+            BlockModel.Box(root, "Ricasso", new Vector3(0f, 0.004f, 0.078f), new Vector3(0.008f, 0.03f, 0.022f), bladeDark);
+
+            // Klinge
+            BlockModel.Box(root, "Klinge", new Vector3(0f, 0.006f, 0.15f), new Vector3(0.0065f, 0.034f, 0.13f), bladeDark);
+            BlockModel.Box(root, "Schneide", new Vector3(0f, -0.0125f, 0.152f), new Vector3(0.005f, 0.007f, 0.132f), edge);
+            BlockModel.Box(root, "Hohlkehle_L", new Vector3(0.0034f, 0.009f, 0.135f), new Vector3(0.001f, 0.006f, 0.08f), Black);
+            BlockModel.Box(root, "Hohlkehle_R", new Vector3(-0.0034f, 0.009f, 0.135f), new Vector3(0.001f, 0.006f, 0.08f), Black);
+            BlockModel.Box(root, "Ruecken", new Vector3(0f, 0.0235f, 0.135f), new Vector3(0.0075f, 0.004f, 0.1f), Metal);
+            for (int i = 0; i < 6; i++)
+                BlockModel.Box(root, "Saegezahn", new Vector3(0f, 0.0265f, 0.098f + i * 0.012f), new Vector3(0.006f, 0.006f, 0.006f), Metal, new Vector3(45f, 0f, 0f));
+
+            // Spitze: schräger Rücken (Clip-Point) und leicht hochgezogene Schneide
+            BlockModel.Box(root, "Spitze_Ruecken", new Vector3(0f, 0.012f, 0.232f), new Vector3(0.006f, 0.008f, 0.05f), bladeDark, new Vector3(22f, 0f, 0f));
+            BlockModel.Box(root, "Spitze_Klinge", new Vector3(0f, 0.0f, 0.232f), new Vector3(0.0055f, 0.02f, 0.04f), bladeDark, new Vector3(-12f, 0f, 0f));
+            BlockModel.Box(root, "Spitze_Schneide", new Vector3(0f, -0.007f, 0.236f), new Vector3(0.0045f, 0.006f, 0.045f), edge, new Vector3(-18f, 0f, 0f));
+            BlockModel.Box(root, "Spitze_Ende", new Vector3(0f, 0.003f, 0.257f), new Vector3(0.004f, 0.008f, 0.012f), edge, new Vector3(20f, 0f, 0f));
+
+            AddMuzzle(root, new Vector3(0f, 0.003f, 0.26f));
+            return root;
+        }
+
+        /// <summary>Leichtes Repetiergewehr mit kurzem Zielfernrohr (ca. 1 m), sandfarben.</summary>
+        public static Transform BuildScout(Transform parent)
+        {
+            var root = new GameObject("Scout").transform;
+            root.SetParent(parent, false);
+
+            BlockModel.Box(root, "Griff", new Vector3(0f, -0.06f, -0.02f), new Vector3(0.035f, 0.1f, 0.045f), Black, new Vector3(-18f, 0f, 0f));
+            BlockModel.Box(root, "Schaft", new Vector3(0f, -0.005f, -0.24f), new Vector3(0.045f, 0.08f, 0.3f), Sand);
+            BlockModel.Box(root, "Schaft_Loch", new Vector3(0f, -0.005f, -0.24f), new Vector3(0.05f, 0.03f, 0.14f), Black);
+            BlockModel.Box(root, "Gehaeuse", new Vector3(0f, 0.02f, 0.1f), new Vector3(0.055f, 0.075f, 0.34f), Sand);
+            BlockModel.Box(root, "Magazin", new Vector3(0f, -0.04f, 0.07f), new Vector3(0.035f, 0.06f, 0.06f), Black);
+            BlockModel.Box(root, "Verschluss", new Vector3(0.04f, 0.035f, -0.01f), new Vector3(0.05f, 0.015f, 0.015f), Metal);
+            BlockModel.Box(root, "Lauf", new Vector3(0f, 0.03f, 0.5f), new Vector3(0.022f, 0.022f, 0.5f), Metal);
+            BlockModel.Box(root, "Zweibein", new Vector3(0f, 0.005f, 0.34f), new Vector3(0.05f, 0.02f, 0.03f), Black);
+
+            BlockModel.Box(root, "ZF_Rohr", new Vector3(0f, 0.1f, 0.08f), new Vector3(0.035f, 0.035f, 0.22f), Black);
+            BlockModel.Box(root, "ZF_Okular", new Vector3(0f, 0.1f, -0.04f), new Vector3(0.045f, 0.045f, 0.04f), Black);
+            BlockModel.Box(root, "ZF_Objektiv", new Vector3(0f, 0.1f, 0.2f), new Vector3(0.05f, 0.05f, 0.04f), Black);
+            BlockModel.Box(root, "ZF_Glas", new Vector3(0f, 0.1f, 0.221f), new Vector3(0.036f, 0.036f, 0.004f), Lens);
+            BlockModel.Box(root, "ZF_Montage", new Vector3(0f, 0.067f, 0.08f), new Vector3(0.025f, 0.03f, 0.12f), Metal);
+
+            AddMuzzle(root, new Vector3(0f, 0.03f, 0.76f));
+            return root;
+        }
+
+        /// <summary>Sturmgewehr mit Holzschaft und gebogenem Magazin (ca. 0,9 m).</summary>
+        public static Transform BuildRifle(Transform parent)
+        {
+            var root = new GameObject("Sturmgewehr").transform;
+            root.SetParent(parent, false);
+
+            BlockModel.Box(root, "Griff", new Vector3(0f, -0.065f, -0.02f), new Vector3(0.035f, 0.1f, 0.045f), WoodDark, new Vector3(-15f, 0f, 0f));
+            BlockModel.Box(root, "Schaft", new Vector3(0f, -0.02f, -0.25f), new Vector3(0.045f, 0.085f, 0.3f), Wood, new Vector3(4f, 0f, 0f));
+            BlockModel.Box(root, "Gehaeuse", new Vector3(0f, 0.02f, 0.08f), new Vector3(0.055f, 0.075f, 0.3f), Metal);
+            BlockModel.Box(root, "Deckel", new Vector3(0f, 0.062f, 0.06f), new Vector3(0.05f, 0.015f, 0.24f), Metal);
+            BlockModel.Box(root, "Handschutz", new Vector3(0f, 0.015f, 0.32f), new Vector3(0.05f, 0.06f, 0.18f), Wood);
+            BlockModel.Box(root, "Gasrohr", new Vector3(0f, 0.06f, 0.36f), new Vector3(0.025f, 0.025f, 0.2f), Metal);
+            BlockModel.Box(root, "Lauf", new Vector3(0f, 0.025f, 0.52f), new Vector3(0.02f, 0.02f, 0.26f), Black);
+            BlockModel.Box(root, "Korn", new Vector3(0f, 0.065f, 0.6f), new Vector3(0.01f, 0.035f, 0.01f), Black);
+            BlockModel.Box(root, "Magazin_Oben", new Vector3(0f, -0.05f, 0.14f), new Vector3(0.03f, 0.08f, 0.06f), Black, new Vector3(10f, 0f, 0f));
+            BlockModel.Box(root, "Magazin_Unten", new Vector3(0f, -0.12f, 0.17f), new Vector3(0.03f, 0.08f, 0.06f), Black, new Vector3(25f, 0f, 0f));
+
+            AddMuzzle(root, new Vector3(0f, 0.025f, 0.66f));
+            return root;
+        }
+
+        /// <summary>Langes Schwert mit rotem Griffband (ca. 1 m), Klinge zeigt nach vorne.</summary>
+        public static Transform BuildKatana(Transform parent)
+        {
+            var root = new GameObject("Katana").transform;
+            root.SetParent(parent, false);
+
+            BlockModel.Box(root, "Griff", new Vector3(0f, 0f, -0.05f), new Vector3(0.03f, 0.035f, 0.24f), Black);
+            for (int i = 0; i < 5; i++)
+                BlockModel.Box(root, "Griffband", new Vector3(0f, 0f, -0.15f + i * 0.045f), new Vector3(0.034f, 0.039f, 0.02f), Wrap, new Vector3(0f, 0f, 45f));
+            BlockModel.Box(root, "Knauf", new Vector3(0f, 0f, -0.175f), new Vector3(0.036f, 0.041f, 0.015f), Gold);
+            BlockModel.Box(root, "Stichblatt", new Vector3(0f, 0f, 0.075f), new Vector3(0.075f, 0.085f, 0.012f), Gold);
+            BlockModel.Box(root, "Klinge", new Vector3(0f, 0.01f, 0.43f), new Vector3(0.008f, 0.032f, 0.7f), Steel, new Vector3(-2f, 0f, 0f));
+            BlockModel.Box(root, "Klinge_Ruecken", new Vector3(0f, 0.03f, 0.42f), new Vector3(0.01f, 0.008f, 0.66f), MetalLight, new Vector3(-2f, 0f, 0f));
+            BlockModel.Box(root, "Spitze", new Vector3(0f, 0.025f, 0.79f), new Vector3(0.007f, 0.022f, 0.04f), Steel, new Vector3(25f, 0f, 0f));
+
+            AddMuzzle(root, new Vector3(0f, 0.025f, 0.8f));
+            return root;
+        }
+
+        /// <summary>Pump-Schrotflinte mit dickem Lauf und Holzpumpe (ca. 0,9 m).</summary>
+        public static Transform BuildShotgun(Transform parent)
+        {
+            var root = new GameObject("Schrotflinte").transform;
+            root.SetParent(parent, false);
+
+            BlockModel.Box(root, "Griff", new Vector3(0f, -0.06f, -0.03f), new Vector3(0.035f, 0.09f, 0.045f), Black, new Vector3(-20f, 0f, 0f));
+            BlockModel.Box(root, "Schaft", new Vector3(0f, -0.02f, -0.25f), new Vector3(0.05f, 0.09f, 0.3f), Black, new Vector3(5f, 0f, 0f));
+            BlockModel.Box(root, "Gehaeuse", new Vector3(0f, 0.02f, 0.06f), new Vector3(0.06f, 0.08f, 0.24f), Metal);
+            BlockModel.Box(root, "Lauf", new Vector3(0f, 0.045f, 0.4f), new Vector3(0.04f, 0.04f, 0.5f), Black);
+            BlockModel.Box(root, "Roehrenmagazin", new Vector3(0f, -0.005f, 0.36f), new Vector3(0.032f, 0.032f, 0.42f), Metal);
+            BlockModel.Box(root, "Pumpe", new Vector3(0f, -0.005f, 0.34f), new Vector3(0.05f, 0.05f, 0.16f), Wood);
+            BlockModel.Box(root, "Korn", new Vector3(0f, 0.07f, 0.63f), new Vector3(0.012f, 0.012f, 0.012f), Gold);
+
+            AddMuzzle(root, new Vector3(0f, 0.045f, 0.66f));
+            return root;
+        }
+
+        /// <summary>Kompakte Maschinenpistole mit langem Magazin (ca. 0,45 m).</summary>
+        public static Transform BuildSmg(Transform parent)
+        {
+            var root = new GameObject("MP").transform;
+            root.SetParent(parent, false);
+
+            BlockModel.Box(root, "Griff", new Vector3(0f, -0.055f, -0.01f), new Vector3(0.034f, 0.09f, 0.045f), Black, new Vector3(-12f, 0f, 0f));
+            BlockModel.Box(root, "Gehaeuse", new Vector3(0f, 0.025f, 0.06f), new Vector3(0.05f, 0.07f, 0.28f), Metal);
+            BlockModel.Box(root, "Schulterstuetze", new Vector3(0f, 0.01f, -0.16f), new Vector3(0.02f, 0.05f, 0.18f), Black);
+            BlockModel.Box(root, "Schulterplatte", new Vector3(0f, 0.0f, -0.25f), new Vector3(0.04f, 0.08f, 0.015f), Black);
+            BlockModel.Box(root, "Magazin", new Vector3(0f, -0.08f, 0.1f), new Vector3(0.028f, 0.15f, 0.04f), Black);
+            BlockModel.Box(root, "Vordergriff", new Vector3(0f, -0.04f, 0.18f), new Vector3(0.03f, 0.06f, 0.03f), Black);
+            BlockModel.Box(root, "Lauf", new Vector3(0f, 0.035f, 0.25f), new Vector3(0.022f, 0.022f, 0.12f), Black);
+            BlockModel.Box(root, "Visier", new Vector3(0f, 0.07f, 0.0f), new Vector3(0.03f, 0.02f, 0.04f), Black);
+
+            AddMuzzle(root, new Vector3(0f, 0.035f, 0.31f));
+            return root;
+        }
+
+        /// <summary>Futuristische Railgun: weißes Gehäuse mit blau leuchtenden Spulen (ca. 0,85 m).</summary>
+        public static Transform BuildRailgun(Transform parent)
+        {
+            var root = new GameObject("Railgun").transform;
+            root.SetParent(parent, false);
+
+            BlockModel.Box(root, "Griff", new Vector3(0f, -0.06f, -0.02f), new Vector3(0.036f, 0.1f, 0.045f), Black, new Vector3(-15f, 0f, 0f));
+            BlockModel.Box(root, "Schaft", new Vector3(0f, 0.0f, -0.2f), new Vector3(0.05f, 0.08f, 0.22f), White);
+            BlockModel.Box(root, "Gehaeuse", new Vector3(0f, 0.025f, 0.1f), new Vector3(0.07f, 0.09f, 0.32f), White);
+            BlockModel.Box(root, "Batterie", new Vector3(0f, -0.05f, 0.12f), new Vector3(0.045f, 0.06f, 0.1f), Metal);
+            BlockModel.Box(root, "Schiene_Oben", new Vector3(0f, 0.06f, 0.45f), new Vector3(0.05f, 0.015f, 0.4f), Metal);
+            BlockModel.Box(root, "Schiene_Unten", new Vector3(0f, 0.0f, 0.45f), new Vector3(0.05f, 0.015f, 0.4f), Metal);
+            for (int i = 0; i < 4; i++)
+                BlockModel.Box(root, "Spule", new Vector3(0f, 0.03f, 0.3f + i * 0.09f), new Vector3(0.065f, 0.075f, 0.025f), Glow);
+            BlockModel.Box(root, "Kern", new Vector3(0f, 0.03f, 0.45f), new Vector3(0.012f, 0.012f, 0.4f), Glow);
+            BlockModel.Box(root, "Anzeige", new Vector3(0.037f, 0.04f, 0.05f), new Vector3(0.005f, 0.03f, 0.08f), Glow);
+
+            AddMuzzle(root, new Vector3(0f, 0.03f, 0.66f));
             return root;
         }
 

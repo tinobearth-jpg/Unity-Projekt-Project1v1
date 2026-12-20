@@ -16,16 +16,19 @@ namespace Project1v1.Weapons
 
         public static void Shot(Vector3 muzzle, Vector3 end, WeaponKind kind)
         {
-            if (kind == WeaponKind.Knife) return; // Messer: kein Mündungsfeuer, keine Leuchtspur
+            if (kind == WeaponKind.Knife || kind == WeaponKind.Katana) return; // Klingen: kein Mündungsfeuer, keine Leuchtspur
+            bool rail = kind == WeaponKind.Railgun;
+            bool big = kind == WeaponKind.Sniper || kind == WeaponKind.Shotgun || rail;
 
             // Mündungsfeuer
-            float flashSize = kind == WeaponKind.Sniper ? 0.16f : 0.1f;
-            var flash = BlockModel.Box(null, "Muendungsfeuer", muzzle, Vector3.one * flashSize, new Color(1f, 0.8f, 0.3f),
+            float flashSize = big ? 0.16f : (kind == WeaponKind.Smg ? 0.07f : 0.1f);
+            Color flashColor = rail ? new Color(0.4f, 0.85f, 1f) : new Color(1f, 0.8f, 0.3f);
+            var flash = BlockModel.Box(null, "Muendungsfeuer", muzzle, Vector3.one * flashSize, flashColor,
                                        new Vector3(Random.Range(0f, 90f), Random.Range(0f, 90f), Random.Range(0f, 90f)));
             DisableShadows(flash);
             var light = flash.gameObject.AddComponent<Light>();
             light.type = LightType.Point;
-            light.color = new Color(1f, 0.75f, 0.4f);
+            light.color = rail ? new Color(0.4f, 0.8f, 1f) : new Color(1f, 0.75f, 0.4f);
             light.range = 5f;
             light.intensity = 4f;
             Object.Destroy(flash.gameObject, 0.05f);
@@ -35,11 +38,21 @@ namespace Project1v1.Weapons
             float len = d.magnitude;
             if (len > 0.5f)
             {
-                var tracer = BlockModel.Box(null, "Leuchtspur", muzzle + d * 0.5f,
-                    new Vector3(0.015f, 0.015f, len), new Color(1f, 0.92f, 0.6f));
+                float thick = rail ? 0.05f : (kind == WeaponKind.Shotgun ? 0.008f : 0.015f);
+                Color col = rail ? new Color(0.35f, 0.85f, 1f) : new Color(1f, 0.92f, 0.6f);
+                var tracer = BlockModel.Box(null, "Leuchtspur", muzzle + d * 0.5f, new Vector3(thick, thick, len), col);
                 tracer.rotation = Quaternion.LookRotation(d / len);
                 DisableShadows(tracer);
-                Object.Destroy(tracer.gameObject, kind == WeaponKind.Sniper ? 0.12f : 0.05f);
+                float life = rail ? 0.35f : (kind == WeaponKind.Sniper || kind == WeaponKind.Scout ? 0.12f : 0.05f);
+                Object.Destroy(tracer.gameObject, life);
+                if (rail)
+                {
+                    // Heller Kern im Strahl
+                    var core = BlockModel.Box(null, "Strahl_Kern", muzzle + d * 0.5f, new Vector3(0.015f, 0.015f, len), Color.white);
+                    core.rotation = tracer.rotation;
+                    DisableShadows(core);
+                    Object.Destroy(core.gameObject, 0.2f);
+                }
             }
         }
 

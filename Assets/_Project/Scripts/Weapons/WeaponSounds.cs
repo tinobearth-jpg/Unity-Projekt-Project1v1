@@ -16,8 +16,52 @@ namespace Project1v1.Weapons
 
         public static AudioClip Swish => s_Swish != null ? s_Swish : (s_Swish = MakeShot("Swish", 0.18f, 0.12f, 0f, 0.5f));
 
-        public static AudioClip ShotFor(WeaponKind kind) =>
-            kind == WeaponKind.Sniper ? Sniper : (kind == WeaponKind.Knife ? Swish : Pistol);
+        private static AudioClip s_Scout, s_Rifle, s_Shotgun, s_Smg, s_Rail, s_Slash;
+        public static AudioClip Scout => s_Scout != null ? s_Scout : (s_Scout = MakeShot("Scout", 0.5f, 0.45f, 70f, 0.9f));
+        public static AudioClip Rifle => s_Rifle != null ? s_Rifle : (s_Rifle = MakeShot("Sturmgewehr", 0.28f, 0.5f, 65f, 0.8f));
+        public static AudioClip Shotgun => s_Shotgun != null ? s_Shotgun : (s_Shotgun = MakeShot("Schrot", 0.55f, 0.25f, 45f, 1f));
+        public static AudioClip Smg => s_Smg != null ? s_Smg : (s_Smg = MakeShot("MP", 0.16f, 0.65f, 110f, 0.65f));
+        public static AudioClip Rail => s_Rail != null ? s_Rail : (s_Rail = MakeZap("Railgun", 0.6f));
+        public static AudioClip Slash => s_Slash != null ? s_Slash : (s_Slash = MakeShot("Slash", 0.26f, 0.2f, 0f, 0.6f));
+
+        public static AudioClip ShotFor(WeaponKind kind)
+        {
+            switch (kind)
+            {
+                case WeaponKind.Sniper: return Sniper;
+                case WeaponKind.Knife: return Swish;
+                case WeaponKind.Scout: return Scout;
+                case WeaponKind.Rifle: return Rifle;
+                case WeaponKind.Katana: return Slash;
+                case WeaponKind.Shotgun: return Shotgun;
+                case WeaponKind.Smg: return Smg;
+                case WeaponKind.Railgun: return Rail;
+                default: return Pistol;
+            }
+        }
+
+        /// <summary>Elektrisches "Pjiuu": fallender Ton plus etwas Knistern.</summary>
+        private static AudioClip MakeZap(string name, float duration)
+        {
+            const int rate = 44100;
+            int n = Mathf.Max(1, Mathf.RoundToInt(rate * duration));
+            var data = new float[n];
+            var rng = new System.Random(name.Length * 104729);
+            float phase = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)rate;
+                float freq = Mathf.Lerp(1800f, 180f, Mathf.Sqrt(t / duration));
+                phase += 2f * Mathf.PI * freq / rate;
+                float envelope = Mathf.Exp(-t * 5f / duration);
+                float tone = Mathf.Sign(Mathf.Sin(phase)) * 0.35f + Mathf.Sin(phase * 0.5f) * 0.4f;
+                float crackle = (float)(rng.NextDouble() * 2.0 - 1.0) * 0.25f;
+                data[i] = Mathf.Clamp((tone + crackle) * envelope * 0.7f, -1f, 1f);
+            }
+            var clip = AudioClip.Create(name, n, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
 
         private static AudioClip MakeShot(string name, float duration, float brightness, float boomHz, float volume)
         {
