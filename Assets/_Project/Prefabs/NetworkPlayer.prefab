@@ -377,15 +377,15 @@ MonoBehaviour:
   bunnyhopSpeedGain: 0.8
   bunnyhopMaxSpeed: 13
   bunnyhopWindow: 0.15
-  slideMinStartSpeed: 8
-  slideBoost: 2.5
-  slideBoostMaxSpeed: 12.5
+  slideMinStartSpeed: 7.5
+  slideBoost: 3
+  slideBoostMaxSpeed: 13
   slideBoostCooldown: 1.5
-  slideDeceleration: 4
+  slideDeceleration: 3
   slideSteering: 70
   slideEndSpeed: 4
   enableWallrun: 1
-  wallRunMinSpeed: 5.5
+  wallRunMinSpeed: 4
   wallRunSpeed: 9.5
   wallRunMaxTime: 1.6
   wallRunGravityScale: 0.2
@@ -403,6 +403,9 @@ MonoBehaviour:
   fieldOfView: 90
   speedFovBoost: 6
   headBobAmount: 0.035
+  thirdPersonDistance: 4
+  thirdPersonShoulder: 0.6
+  thirdPersonHeight: 0.3
   showCrosshair: 1
   showSpeed: 1
   colorRenderers:
