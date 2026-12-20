@@ -80,6 +80,7 @@ namespace Project1v1.EditorTools
             var player = root.AddComponent<NetworkPlayer>();
             player.settingsVersion = NetworkPlayer.CurrentSettingsVersion;
             root.AddComponent<Project1v1.Weapons.PlayerCombat>();
+            root.AddComponent<PlayerIdentity>();
             player.cameraPivot = pivot.transform;
             player.colorRenderers = new Renderer[] { body.GetComponent<Renderer>() };
 
