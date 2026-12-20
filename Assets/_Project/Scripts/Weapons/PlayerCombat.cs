@@ -65,6 +65,13 @@ namespace Project1v1.Weapons
         private bool m_LastAttackWasAlt;
         private int m_BurstCount;
         private float m_LastShotTime;
+
+        // Repetieren (Sniper, Scout) und Schlitten (Pistole) in der Ego-Sicht
+        private Transform[] m_ViewBolts, m_ViewSlides;
+        private Vector3[] m_BoltBasePos, m_SlideBasePos;
+        private Quaternion[] m_BoltBaseRot;
+        private float m_BoltCycleStart = -1f, m_BoltCycleEnd;
+        private int m_BoltSoundStage;
         private int m_SeenRoundWeapon = -2;
         private float m_HitMarkerUntil;
         private float m_DamageFlash;
@@ -205,6 +212,7 @@ namespace Project1v1.Weapons
             m_Player.HideCrosshair = m_Scoped; // No-Scope: Fadenkreuz bleibt, der Schuss geht genau dorthin
 
             m_DamageFlash = Mathf.Max(0f, m_DamageFlash - Time.deltaTime);
+            UpdateBoltSounds();
             UpdateViewModel();
         }
 
@@ -223,6 +231,7 @@ namespace Project1v1.Weapons
             m_Reloading = false;
             m_Scoped = false;
             m_RescopeAt = 0f;
+            m_BoltCycleStart = -1f;
             m_DrawEnd = Time.time + weapons[newIndex].drawTime;
         }
 
@@ -353,6 +362,14 @@ namespace Project1v1.Weapons
             if (def.recoilKick > 0f) m_Player.AddRecoil(def.recoilKick * (m_Scoped ? 0.5f : 1f));
             m_ViewKick = 1f;
             m_LastAttackWasAlt = alt;
+
+            // Repetierer: nach dem Schuss Kammerstängel hoch, zurück, vor, runter (bis der nächste Schuss geht).
+            if (def.kind == WeaponKind.Sniper || def.kind == WeaponKind.Scout)
+            {
+                m_BoltCycleStart = Time.time + 0.12f;
+                m_BoltCycleEnd = Mathf.Max(m_BoltCycleStart + 0.4f, m_NextFireTime - 0.1f);
+                m_BoltSoundStage = 0;
+            }
 
             // Sniper: nach dem Schuss raus aus dem Zielfernrohr, nach dem Repetieren automatisch wieder rein.
             if (def.hasScope && m_Scoped)
@@ -632,6 +649,11 @@ namespace Project1v1.Weapons
             m_ViewRoot = new GameObject("Waffe (Ego-Sicht)").transform;
             m_ViewRoot.SetParent(cam.transform, false);
             m_ViewModels = new Transform[weapons.Count];
+            m_ViewBolts = new Transform[weapons.Count];
+            m_ViewSlides = new Transform[weapons.Count];
+            m_BoltBasePos = new Vector3[weapons.Count];
+            m_SlideBasePos = new Vector3[weapons.Count];
+            m_BoltBaseRot = new Quaternion[weapons.Count];
             var glove = new Color(0.1f, 0.1f, 0.1f);
             var sleeve = new Color(0.33f, 0.36f, 0.3f);
             for (int i = 0; i < weapons.Count; i++)
@@ -640,6 +662,20 @@ namespace Project1v1.Weapons
                 holder.SetParent(m_ViewRoot, false);
                 WeaponModelBuilder.Build(weapons[i].kind, holder);
                 BuildViewHand(holder, glove, sleeve);
+                foreach (var t in holder.GetComponentsInChildren<Transform>())
+                {
+                    if (t.name == WeaponModelBuilder.BoltName && m_ViewBolts[i] == null)
+                    {
+                        m_ViewBolts[i] = t;
+                        m_BoltBasePos[i] = t.localPosition;
+                        m_BoltBaseRot[i] = t.localRotation;
+                    }
+                    else if (t.name == WeaponModelBuilder.SlideName && m_ViewSlides[i] == null)
+                    {
+                        m_ViewSlides[i] = t;
+                        m_SlideBasePos[i] = t.localPosition;
+                    }
+                }
                 foreach (var r in holder.GetComponentsInChildren<Renderer>())
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 m_ViewModels[i] = holder;
@@ -692,6 +728,51 @@ namespace Project1v1.Weapons
             return null;
         }
 
+        /// <summary>Fortschritt des Repetierens 0..1, oder -1 wenn gerade nicht repetiert wird.</summary>
+        private float BoltCycle()
+        {
+            if (m_BoltCycleStart < 0f || Time.time < m_BoltCycleStart) return -1f;
+            if (Time.time >= m_BoltCycleEnd)
+            {
+                m_BoltCycleStart = -1f;
+                return -1f;
+            }
+            return Mathf.InverseLerp(m_BoltCycleStart, m_BoltCycleEnd, Time.time);
+        }
+
+        private void UpdateBoltSounds()
+        {
+            float c = BoltCycle();
+            if (c < 0f || m_Audio == null) return;
+            float vol = 0.7f * Project1v1.UI.GameSettings.EffectsVolume;
+            if (m_BoltSoundStage == 0 && c >= 0.18f) { m_Audio.PlayOneShot(WeaponSounds.BoltOpen, vol); m_BoltSoundStage = 1; }
+            if (m_BoltSoundStage == 1 && c >= 0.78f) { m_Audio.PlayOneShot(WeaponSounds.BoltClose, vol); m_BoltSoundStage = 2; }
+        }
+
+        /// <summary>Bewegt Kammerstängel (Repetieren) und Pistolenschlitten (Rückstoß) der aktuellen Waffe.</summary>
+        private float AnimateMovingParts(int index, float cycle)
+        {
+            if (m_ViewBolts == null || index < 0 || index >= m_ViewBolts.Length) return 0f;
+            var bolt = m_ViewBolts[index];
+            if (bolt != null)
+            {
+                float turn = 0f, back = 0f;
+                if (cycle >= 0f)
+                {
+                    turn = cycle < 0.2f ? cycle / 0.2f : (cycle < 0.8f ? 1f : (1f - cycle) / 0.2f);
+                    back = cycle < 0.2f || cycle > 0.8f ? 0f : (cycle < 0.5f ? (cycle - 0.2f) / 0.3f : 1f - (cycle - 0.5f) / 0.3f);
+                    turn = Mathf.SmoothStep(0f, 1f, turn);
+                    back = Mathf.SmoothStep(0f, 1f, back);
+                }
+                bolt.localRotation = m_BoltBaseRot[index] * Quaternion.Euler(0f, 0f, 70f * turn);
+                bolt.localPosition = m_BoltBasePos[index] + Vector3.back * 0.085f * back;
+            }
+            var slide = m_ViewSlides[index];
+            if (slide != null)
+                slide.localPosition = m_SlideBasePos[index] + Vector3.back * 0.03f * Mathf.Clamp01(m_ViewKick * 1.4f);
+            return cycle >= 0f ? Mathf.Sin(cycle * Mathf.PI) : 0f;
+        }
+
         private void UpdateViewModel()
         {
             if (m_ViewRoot == null) return;
@@ -723,20 +804,26 @@ namespace Project1v1.Weapons
                 : Vector3.zero;
 
             Vector3 offset = def.viewOffset;
+            float cycleMove = AnimateMovingParts(m_WeaponIndex.Value, BoltCycle());
             if (def.isMelee)
             {
                 // Messer/Katana: Schnitt quer (Linksklick) oder Stich nach vorne (Rechtsklick).
                 float k = m_ViewKick * (def.kind == WeaponKind.Katana ? 1.4f : 1f);
                 Vector3 move = m_LastAttackWasAlt ? new Vector3(-0.05f, 0.02f, 0.12f) * k : new Vector3(-0.12f, 0.03f, 0.05f) * k;
                 m_ViewRoot.localPosition = offset + bob + move + new Vector3(0f, -0.25f * lower, 0f);
-                m_ViewRoot.localRotation = m_LastAttackWasAlt
+                var swing = m_LastAttackWasAlt
                     ? Quaternion.Euler(-15f * k + 30f * lower, -10f * k, 0f)
                     : Quaternion.Euler(10f * k + 30f * lower, -50f * k, -40f * k);
+                // Messer seitlich halten (Klinge flach, Schneide zur Bildmitte), Katana leicht nach oben.
+                var hold = def.kind == WeaponKind.Katana ? Quaternion.Euler(-18f, -6f, 0f) : Quaternion.Euler(-4f, -10f, -75f);
+                m_ViewRoot.localRotation = swing * hold;
             }
             else
             {
-                m_ViewRoot.localPosition = offset + bob + new Vector3(0f, -0.25f * lower, -0.06f * m_ViewKick);
-                m_ViewRoot.localRotation = Quaternion.Euler(-10f * m_ViewKick + 30f * lower + tilt, 0f, -tilt * 0.5f);
+                // Beim Repetieren die Waffe etwas kippen und zur Mitte holen.
+                m_ViewRoot.localPosition = offset + bob + new Vector3(-0.03f * cycleMove, -0.25f * lower - 0.02f * cycleMove, -0.06f * m_ViewKick);
+                m_ViewRoot.localRotation = Quaternion.Euler(-10f * m_ViewKick + 30f * lower + tilt + 4f * cycleMove, -6f * cycleMove,
+                                                            -tilt * 0.5f + 18f * cycleMove);
             }
         }
 

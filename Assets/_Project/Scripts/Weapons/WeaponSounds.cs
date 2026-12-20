@@ -24,6 +24,12 @@ namespace Project1v1.Weapons
         public static AudioClip Rail => s_Rail != null ? s_Rail : (s_Rail = MakeZap("Railgun", 0.6f));
         public static AudioClip Slash => s_Slash != null ? s_Slash : (s_Slash = MakeShot("Slash", 0.26f, 0.2f, 0f, 0.6f));
 
+        private static AudioClip s_BoltOpen, s_BoltClose;
+        /// <summary>Kammerstängel hoch und zurück (Repetieren).</summary>
+        public static AudioClip BoltOpen => s_BoltOpen != null ? s_BoltOpen : (s_BoltOpen = MakeShot("Repetieren_Auf", 0.09f, 0.85f, 900f, 0.45f));
+        /// <summary>Kammerstängel vor und runter.</summary>
+        public static AudioClip BoltClose => s_BoltClose != null ? s_BoltClose : (s_BoltClose = MakeShot("Repetieren_Zu", 0.11f, 0.7f, 600f, 0.55f));
+
         public static AudioClip ShotFor(WeaponKind kind)
         {
             switch (kind)
