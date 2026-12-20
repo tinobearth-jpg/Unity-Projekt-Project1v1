@@ -131,6 +131,7 @@ namespace Project1v1.EditorTools
             nm.NetworkConfig.NetworkTransport = transport;
             nm.NetworkConfig.PlayerPrefab = playerPrefab;
             nm.NetworkConfig.ConnectionApproval = true;
+            nm.NetworkConfig.TickRate = 60;
             transport.SetConnectionData("127.0.0.1", 7777, "0.0.0.0");
 
             // Menü für Host / Join
