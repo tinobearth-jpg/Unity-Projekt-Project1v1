@@ -141,6 +141,16 @@ Mit **Standard** wird alles zurückgesetzt. Hat eine Szene noch kein Menü: Szen
 - Alle Werte stehen am Prefab `NetworkPlayer` in der Komponente **Player Combat** (Liste *Weapons*).
 - Die Komponente wird nach dem Pull automatisch zum Prefab hinzugefügt. Falls nicht: **Project1v1 → Spieler-Prefab aktualisieren**.
 
+## Rundensystem
+
+- Sobald **zwei Spieler** verbunden sind, startet ein Match. Allein ist freies Üben (oben steht „Warte auf 2. Spieler“).
+- Wer den anderen tötet, **gewinnt die Runde**. Danach 3 s Pause (kein Schaden), dann spawnen beide neu mit vollem Leben und voller Munition.
+- Wer zuerst **11 Runden** gewinnt, gewinnt das Match. Nach 10 s startet automatisch ein neues Match.
+- Oben in der Leiste: Rundenstand **Host : Client**, aktuelle Runde. In der Mitte ein Banner, wer die Runde gewonnen hat.
+- Alles entscheidet der Server/Host (`RoundSystem.cs`).
+- **Gegen den Bot üben:** im Hauptmenü **„Gegen Bot üben“** oder im Spiel mit ESC → **„Bot hinzufügen“** (nur als Host, solange kein Mitspieler da ist). Der gelbe Bot spawnt auf der roten Seite, läuft auf dich zu, weicht aus und schießt mit der Pistole. Die Runden zählen wie im echten Match (Host : Bot). Tritt ein echter Mitspieler bei, verschwindet der Bot.
+- **Spawn:** Host = Team blau (Spawn_Host), Client/Bot = Team rot (Spawn_Client). Man wird nach dem Beitreten immer auf den Spawnpunkt seines Teams gesetzt.
+
 ## Movement-Testgelände
 
 Menü **Project1v1 → Movement-Testgelände erstellen** baut die Szene `Assets/_Project/Scenes/MovementTest` (140 × 140 m, nur Blöcke, 14 m hohe Außenwände):

@@ -41,6 +41,7 @@ namespace Project1v1.Weapons
         private readonly NetworkVariable<int> m_Health = new NetworkVariable<int>(MaxHealth);
         private readonly NetworkVariable<int> m_Kills = new NetworkVariable<int>(0);
         private readonly NetworkVariable<int> m_Deaths = new NetworkVariable<int>(0);
+        private readonly NetworkVariable<int> m_RoundWins = new NetworkVariable<int>(0);
         private readonly NetworkVariable<int> m_WeaponIndex = new NetworkVariable<int>(
             0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
@@ -76,6 +77,9 @@ namespace Project1v1.Weapons
 
         private WeaponDefinition Current => weapons[Mathf.Clamp(m_WeaponIndex.Value, 0, weapons.Count - 1)];
         public int Health => m_Health.Value;
+        public int RoundWins => m_RoundWins.Value;
+        public Color TeamColor => OwnerClientId == Unity.Netcode.NetworkManager.ServerClientId
+            ? m_Player.hostColor : m_Player.clientColor;
 
         private void Awake()
         {
@@ -89,6 +93,7 @@ namespace Project1v1.Weapons
 
         public override void OnNetworkSpawn()
         {
+            _ = RoundSystem.Instance; // Rundensystem anlegen (Anzeige oben, auf dem Server auch die Logik)
             BuildWorldModels();
             m_WeaponIndex.OnValueChanged += OnWeaponChanged;
             m_Health.OnValueChanged += OnHealthChanged;
@@ -277,7 +282,8 @@ namespace Project1v1.Weapons
                     dummy.OnHit(dmg, head);
                     m_HitMarkerUntil = Time.time + 0.15f;
                 }
-                else if (hit.collider.GetComponentInParent<PlayerCombat>() != null)
+                else if (hit.collider.GetComponentInParent<PlayerCombat>() != null
+                         || hit.collider.GetComponentInParent<PracticeBot>() != null)
                 {
                     m_HitMarkerUntil = Time.time + 0.15f;
                 }
@@ -375,8 +381,14 @@ namespace Project1v1.Weapons
             if (RaycastShot(origin, dir, def.range, out var hit))
             {
                 end = hit.point;
+                var bot = hit.collider.GetComponentInParent<PracticeBot>();
                 var target = hit.collider.GetComponentInParent<PlayerCombat>();
-                if (target != null && target != this)
+                if (bot != null)
+                {
+                    int damage = ComputeDamage(def, alt, hit.point, bot.transform, 2f, dir, out bool special);
+                    bot.ServerTakeDamage(damage, this, special, weaponIndex);
+                }
+                else if (target != null && target != this)
                 {
                     int damage = ComputeDamage(def, alt, hit.point, target.transform,
                                                target.m_Player.CurrentHeight, dir, out bool special);
@@ -389,6 +401,7 @@ namespace Project1v1.Weapons
 
         private void ApplyDamageServer(int damage, PlayerCombat attacker, bool headshot, int weaponIndex)
         {
+            if (!RoundSystem.Instance.DamageAllowed) return; // Pause zwischen den Runden
             int hp = m_Health.Value - damage;
             if (hp > 0)
             {
@@ -398,10 +411,45 @@ namespace Project1v1.Weapons
 
             // Tot: zählen, allen melden, Leben auffüllen und beim Getroffenen respawnen.
             m_Deaths.Value++;
-            if (attacker != this) attacker.m_Kills.Value++;
+            if (attacker != null && attacker != this) attacker.m_Kills.Value++;
             m_Health.Value = MaxHealth;
-            KillFeedRpc(attacker.OwnerClientId, OwnerClientId, headshot, weaponIndex);
+            KillFeedRpc(attacker != null ? attacker.OwnerClientId : PracticeBot.BotId, OwnerClientId, headshot, weaponIndex);
             DiedRpc();
+            RoundSystem.Instance.ServerOnKill(this, attacker);
+        }
+
+        // ================= Übungs-Bot (nur auf dem Host) =================
+
+        /// <summary>Der Bot trifft diesen Spieler (attacker = null heißt: der Bot).</summary>
+        public void ServerTakeBotDamage(int damage, bool headshot, int weaponIndex)
+            => ApplyDamageServer(damage, null, headshot, weaponIndex);
+
+        public void ServerAddKill() => m_Kills.Value++;
+
+        public void ServerAnnounceKill(ulong killerId, ulong victimId, bool special, int weaponIndex)
+            => KillFeedRpc(killerId, victimId, special, weaponIndex);
+
+        public int IndexOfKind(WeaponKind kind) => weapons.FindIndex(w => w.kind == kind);
+
+        // ================= Runden (vom RoundSystem auf dem Server aufgerufen) =================
+
+        public void ServerAddRoundWin() => m_RoundWins.Value++;
+        public void ServerResetRoundWins() => m_RoundWins.Value = 0;
+
+        /// <summary>Neue Runde: volles Leben, zurück zum Spawn, volle Munition.</summary>
+        public void ServerResetForRound()
+        {
+            m_Health.Value = MaxHealth;
+            DiedRpc();
+        }
+
+        public void BroadcastRoundState(int phase, int round, ulong winnerId, float duration)
+            => RoundStateRpc(phase, round, winnerId, duration);
+
+        [Rpc(SendTo.Everyone)]
+        private void RoundStateRpc(int phase, int round, ulong winnerId, float duration)
+        {
+            RoundSystem.Instance.ApplyState((RoundPhase)phase, round, winnerId, duration);
         }
 
         // ================= RPCs an die Clients =================
@@ -452,6 +500,7 @@ namespace Project1v1.Weapons
 
         private string NameOf(ulong clientId)
         {
+            if (clientId == PracticeBot.BotId) return "Bot";
             string role = clientId == Unity.Netcode.NetworkManager.ServerClientId ? "Host" : "Client";
             return clientId == NetworkManager.LocalClientId ? $"Du ({role})" : role;
         }
@@ -628,7 +677,7 @@ namespace Project1v1.Weapons
                 new GUIStyle(small) { alignment = TextAnchor.LowerRight });
 
             // Kills und Tode oben in der Mitte
-            GUI.Label(new Rect(cx - 100f, 10f, 200f, 25f), $"Kills {m_Kills.Value}   Tode {m_Deaths.Value}",
+            GUI.Label(new Rect(cx - 100f, 56f, 200f, 25f), $"Kills {m_Kills.Value}   Tode {m_Deaths.Value}",
                 new GUIStyle(small) { alignment = TextAnchor.UpperCenter });
 
             // Kill-Meldungen oben rechts
