@@ -364,12 +364,31 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Project1v1.Player.NetworkPlayer
   ShowTopMostFoldoutHeaderGroup: 1
-  walkSpeed: 6
-  sprintSpeed: 9
-  jumpHeight: 1.2
-  gravity: -20
+  walkSpeed: 7
+  sprintSpeed: 9.5
+  crouchSpeed: 3.5
+  groundAcceleration: 12
+  friction: 7
+  stopSpeed: 2.5
+  airAcceleration: 40
+  airSpeedCap: 0.9
+  maxSpeed: 16
+  holdJumpToBunnyhop: 1
+  jumpHeight: 1.15
+  gravity: -22
+  coyoteTime: 0.1
+  jumpBufferTime: 0.12
+  standingHeight: 2
+  crouchingHeight: 1.2
+  crouchTransitionSpeed: 8
   cameraPivot: {fileID: 1439649094212583878}
+  eyeOffsetFromTop: 0.4
   mouseSensitivity: 0.12
+  fieldOfView: 90
+  speedFovBoost: 6
+  headBobAmount: 0.035
+  showCrosshair: 1
+  showSpeed: 1
   colorRenderers:
   - {fileID: 310154750991692964}
   hostColor: {r: 0.2, g: 0.5, b: 1, a: 1}
