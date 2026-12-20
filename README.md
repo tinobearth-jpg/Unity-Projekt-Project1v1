@@ -11,7 +11,9 @@ Dieses Repository enthält noch **kein komplettes Unity-Projekt**, nur unsere ei
 | Datei | Wofür |
 |---|---|
 | `.gitignore` | Unity-Standard: `Library`, `Temp`, `Builds` usw. kommen nicht ins Git |
-| `Assets/_Project/Scripts/Network/ConnectionMenu.cs` | Menü mit „Host starten“ und „Beitreten“ per IP, max. 2 Spieler, Spawnpunkte |
+| `Assets/_Project/Scripts/Network/ConnectionMenu.cs` | Hauptmenü (Name, Hosten, Beitreten per IP, Einstellungen, Beenden) und Pausemenü (ESC), max. 2 Spieler, Spawnpunkte |
+| `Assets/_Project/Scripts/UI/` | Einstellungen (`GameSettings`, gespeichert mit PlayerPrefs), Einstellungsmenü und Menü-Design |
+| `Assets/_Project/Scripts/Player/PlayerIdentity.cs` | Spielername übers Netz, Name über dem Gegner |
 | `Assets/_Project/Scripts/Network/ClientNetworkTransform.cs` | Synchronisiert die Position; jeder Spieler sendet seine eigene Bewegung |
 | `Assets/_Project/Scripts/Player/NetworkPlayer.cs` | Ego-Steuerung: schnelles Movement mit Ducken, Air-Strafe und Bunnyhop |
 | `Assets/_Project/Editor/MultiplayerTestSceneBuilder.cs` | Baut die Testszene und den Spieler per Menüklick automatisch |
@@ -88,14 +90,40 @@ Tipp: Am einfachsten testet ihr mit einem **Build** (Schritt 3, Variante B): Ein
 | Rechtsklick | Zielfernrohr (nur Sniper). Nach jedem Schuss geht es kurz raus und automatisch wieder rein |
 | R | Nachladen |
 | 1 / 2 / 3 / Q / Mausrad | Waffe wechseln: 1 = Sniper, 2 = Pistole, 3 = Messer, Q = letzte Waffe |
-| ESC | Maus freigeben, Menü zeigen (Trennen) |
-| Linksklick ins Bild | Maus wieder einfangen |
+| ESC | Pausemenü öffnen / schließen (Weiter, Einstellungen, Trennen, Beenden). In den Einstellungen: ESC = zurück |
 
 **Air-Strafe:** In der Luft **nicht W** drücken, sondern **A oder D** halten und die Maus gleichzeitig **in dieselbe Richtung** drehen. So lenkt man in der Luft und wird mit Bunnyhop sogar schneller. Unten in der Mitte steht das aktuelle Tempo in m/s.
 
 Alle Werte (Tempo, Reibung, Sprunghöhe, Luftsteuerung, Sichtfeld, Mausempfindlichkeit ...) lassen sich am Prefab `Assets/_Project/Prefabs/NetworkPlayer` im Inspector bei der Komponente **Network Player** einstellen, ohne Code. Tipp: Werte im Play-Modus ausprobieren, merken, nach dem Stoppen eintragen (Änderungen im Play-Modus gehen beim Stoppen verloren).
 
 Wer aus der Arena fällt, landet wieder am Spawn.
+
+---
+
+## Hauptmenü und Einstellungen
+
+Beim Start sieht man das **Hauptmenü**, im Hintergrund dreht sich die Kamera langsam um die Map.
+
+| Knopf | Was passiert |
+|---|---|
+| **Dein Name** | Wird gespeichert und dem Gegner über dem Kopf angezeigt |
+| **Spiel hosten** | Zeigt deine IP-Adressen (Hamachi orange, mit „Kopieren“-Knopf), dann **Host starten** |
+| **Spiel beitreten** | IP des Hosts eingeben (Hamachi-IP, auf demselben PC `127.0.0.1`) → **Verbinden** |
+| **Einstellungen** | siehe unten |
+| **Beenden** | Spiel schließen (im Editor: Play-Modus beenden) |
+
+Im Spiel öffnet **ESC** das **Pausemenü**. Das Spiel läuft dabei weiter (es ist online). Solange der Host allein ist, steht oben links seine IP.
+
+**Einstellungen** (gelten sofort und werden automatisch auf dem eigenen PC gespeichert):
+
+| Reiter | Einstellungen |
+|---|---|
+| Ton | Gesamtlautstärke, Effekte (Schüsse, Treffer, Klicks) |
+| Grafik | Grafikqualität (Niedrig / Hoch), Schatten, Kantenglättung, Post-Processing, VSync, FPS-Limit, FPS-Anzeige |
+| Anzeige | Auflösung und Vollbild / Fenster, mit **Übernehmen** (wirkt nur im fertigen Build, nicht im Editor) |
+| Steuerung | Mausempfindlichkeit, Sichtfeld (FOV) |
+
+Mit **Standard** wird alles zurückgesetzt. Hat eine Szene noch kein Menü: Szene öffnen → **Project1v1 → Hauptmenü in offene Szene einbauen** → speichern.
 
 ---
 

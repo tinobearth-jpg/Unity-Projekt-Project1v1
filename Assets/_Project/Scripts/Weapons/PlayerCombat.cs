@@ -205,7 +205,7 @@ namespace Project1v1.Weapons
             m_ReloadEnd = Time.time + Current.reloadTime;
             m_Scoped = false;
             m_RescopeAt = 0f;
-            m_Audio.PlayOneShot(WeaponSounds.Click, 0.6f);
+            m_Audio.PlayOneShot(WeaponSounds.Click, 0.6f * Project1v1.UI.GameSettings.EffectsVolume);
         }
 
         private void FinishReload()
@@ -215,7 +215,7 @@ namespace Project1v1.Weapons
             m_Mag[i] += take;
             m_Reserve[i] -= take;
             m_Reloading = false;
-            m_Audio.PlayOneShot(WeaponSounds.Click, 0.8f);
+            m_Audio.PlayOneShot(WeaponSounds.Click, 0.8f * Project1v1.UI.GameSettings.EffectsVolume);
         }
 
         private void RefillAmmo()
@@ -235,7 +235,7 @@ namespace Project1v1.Weapons
             if (Time.time < m_NextFireTime || Time.time < m_DrawEnd || m_Reloading) return;
             if (!melee && m_Mag[i] <= 0)
             {
-                m_Audio.PlayOneShot(WeaponSounds.Click, 0.8f);
+                m_Audio.PlayOneShot(WeaponSounds.Click, 0.8f * Project1v1.UI.GameSettings.EffectsVolume);
                 m_NextFireTime = Time.time + 0.25f;
                 StartReload();
                 return;
@@ -291,7 +291,7 @@ namespace Project1v1.Weapons
 
             Transform muzzle = MuzzleOf(i, firstPerson: !m_Player.IsThirdPerson && !m_Scoped);
             WeaponEffects.Shot(muzzle != null ? muzzle.position : origin, end, def.kind);
-            m_Audio.PlayOneShot(WeaponSounds.ShotFor(def.kind), 0.8f);
+            m_Audio.PlayOneShot(WeaponSounds.ShotFor(def.kind), 0.8f * Project1v1.UI.GameSettings.EffectsVolume);
 
             if (def.recoilKick > 0f) m_Player.AddRecoil(def.recoilKick * (m_Scoped ? 0.5f : 1f));
             m_ViewKick = 1f;
@@ -417,7 +417,7 @@ namespace Project1v1.Weapons
             WeaponEffects.Shot(start, end, kind);
             if (kind != WeaponKind.Knife && (end - origin).sqrMagnitude < weapons[weaponIndex].range * weapons[weaponIndex].range * 0.98f)
                 WeaponEffects.Impact(end, -(end - origin).normalized);
-            AudioSource.PlayClipAtPoint(WeaponSounds.ShotFor(kind), start, 1f);
+            AudioSource.PlayClipAtPoint(WeaponSounds.ShotFor(kind), start, Project1v1.UI.GameSettings.EffectsVolume);
         }
 
         [Rpc(SendTo.Owner)]
