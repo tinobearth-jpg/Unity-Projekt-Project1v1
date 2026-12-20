@@ -129,6 +129,8 @@ Mit **Standard** wird alles zurückgesetzt. Hat eine Szene noch kein Menü: Szen
 
 ## Waffen und Leben
 
+**Grafik der Figuren und Waffen:** Alle Modelle werden im Code aus Grundkörpern gebaut (Würfel, Zylinder, Kugeln, Kapseln), es gibt keine fremden Assets. Jedes Teil hat ein eigenes PBR-Material: Stoff, Gummi, Kunststoff, brüniertes oder poliertes Metall, Holz, Haut, Glas oder Leuchten. Dazu kommt eine feine, im Code erzeugte Struktur. Einstellen lässt sich das in `Scripts/Player/BlockModel.cs` (`Surface`).
+
 | Taste (Aufwärmen) | Waffe | Schaden | Kopf | Magazin | Besonderheit |
 |---|---|---|---|---|---|
 | 1 | **Sniper** (Repetierer mit Zielfernrohr) | 115 (= tot) | 172 | 5 / 30 | langsamer laufen |
