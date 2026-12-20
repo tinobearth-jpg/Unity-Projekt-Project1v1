@@ -16,6 +16,8 @@ namespace Project1v1.Weapons
 
         public static void Shot(Vector3 muzzle, Vector3 end, WeaponKind kind)
         {
+            if (kind == WeaponKind.Knife) return; // Messer: kein Mündungsfeuer, keine Leuchtspur
+
             // Mündungsfeuer
             float flashSize = kind == WeaponKind.Sniper ? 0.16f : 0.1f;
             var flash = BlockModel.Box(null, "Muendungsfeuer", muzzle, Vector3.one * flashSize, new Color(1f, 0.8f, 0.3f),

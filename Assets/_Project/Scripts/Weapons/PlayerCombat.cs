@@ -25,16 +25,18 @@ namespace Project1v1.Weapons
     {
         public const int MaxHealth = 100;
 
-        [Tooltip("Element 0 = Taste 1, Element 1 = Taste 2.")]
+        [Tooltip("Element 0 = Taste 1, Element 1 = Taste 2, Element 2 = Taste 3.")]
         public List<WeaponDefinition> weapons = new List<WeaponDefinition>
         {
             WeaponDefinition.DefaultSniper(),
             WeaponDefinition.DefaultPistol(),
+            WeaponDefinition.DefaultKnife(),
         };
 
         [Header("Waffe in der Ego-Sicht (relativ zur Kamera)")]
         public Vector3 sniperViewOffset = new Vector3(0.19f, -0.2f, 0.3f);
         public Vector3 pistolViewOffset = new Vector3(0.16f, -0.15f, 0.3f);
+        public Vector3 knifeViewOffset = new Vector3(0.17f, -0.17f, 0.32f);
 
         private readonly NetworkVariable<int> m_Health = new NetworkVariable<int>(MaxHealth);
         private readonly NetworkVariable<int> m_Kills = new NetworkVariable<int>(0);
@@ -64,6 +66,7 @@ namespace Project1v1.Weapons
         private float m_RescopeAt;
         private bool m_WasLocked;
         private float m_ViewKick;
+        private bool m_LastAttackWasAlt;
         private float m_HitMarkerUntil;
         private float m_DamageFlash;
         private readonly List<(string text, float time)> m_KillFeed = new List<(string, float)>();
@@ -78,6 +81,10 @@ namespace Project1v1.Weapons
         {
             m_Player = GetComponent<NetworkPlayer>();
             m_Controller = GetComponent<CharacterController>();
+
+            // Ältere Prefabs kennen das Messer noch nicht: dann hier ergänzen (auf allen PCs gleich).
+            if (!weapons.Exists(w => w.kind == WeaponKind.Knife))
+                weapons.Add(WeaponDefinition.DefaultKnife());
         }
 
         public override void OnNetworkSpawn()
@@ -134,6 +141,7 @@ namespace Project1v1.Weapons
             {
                 if (Weapon1Pressed()) SwitchWeapon(0);
                 else if (Weapon2Pressed()) SwitchWeapon(1);
+                else if (Weapon3Pressed()) SwitchWeapon(2);
                 else if (LastWeaponPressed()) SwitchWeapon(m_LastWeapon);
                 else
                 {
@@ -163,8 +171,9 @@ namespace Project1v1.Weapons
             }
             if (!def.hasScope || m_Reloading || !locked) m_Scoped = false;
 
-            // Schießen
-            if (control && FirePressed()) TryFire();
+            // Schießen (Messer: Linksklick = Schnitt, Rechtsklick = starker Stich)
+            if (control && FirePressed()) TryFire(false);
+            else if (control && def.kind == WeaponKind.Knife && ScopePressed()) TryFire(true);
 
             // Auswirkungen auf Kamera und Laufen
             m_Player.FovOverride = m_Scoped ? def.scopeFov : 0f;
@@ -218,12 +227,13 @@ namespace Project1v1.Weapons
             }
         }
 
-        private void TryFire()
+        private void TryFire(bool alt)
         {
             var def = Current;
             int i = m_WeaponIndex.Value;
+            bool melee = def.kind == WeaponKind.Knife;
             if (Time.time < m_NextFireTime || Time.time < m_DrawEnd || m_Reloading) return;
-            if (m_Mag[i] <= 0)
+            if (!melee && m_Mag[i] <= 0)
             {
                 m_Audio.PlayOneShot(WeaponSounds.Click, 0.8f);
                 m_NextFireTime = Time.time + 0.25f;
@@ -234,15 +244,16 @@ namespace Project1v1.Weapons
             var cam = m_Player.ViewCamera;
             if (cam == null) return;
 
-            m_Mag[i]--;
-            m_NextFireTime = Time.time + def.fireInterval;
+            if (!melee) m_Mag[i]--;
+            m_NextFireTime = Time.time + (melee && alt ? def.altFireInterval : def.fireInterval);
 
             // Zielrichtung: Ego = aus der Kamera. Third Person = vom Kopf auf den Punkt in der Bildmitte.
             Vector3 origin, dir;
             if (m_Player.IsThirdPerson && m_Player.cameraPivot != null)
             {
-                Vector3 aimPoint = cam.transform.position + cam.transform.forward * def.range;
-                if (RaycastShot(cam.transform.position, cam.transform.forward, def.range, out var aimHit))
+                float aimRange = Mathf.Max(def.range, 200f); // auch beim Messer weit genug zielen
+                Vector3 aimPoint = cam.transform.position + cam.transform.forward * aimRange;
+                if (RaycastShot(cam.transform.position, cam.transform.forward, aimRange, out var aimHit))
                     aimPoint = aimHit.point;
                 origin = m_Player.cameraPivot.position;
                 dir = (aimPoint - origin).normalized;
@@ -262,28 +273,29 @@ namespace Project1v1.Weapons
                 var dummy = hit.collider.GetComponentInParent<TrainingDummy>();
                 if (dummy != null)
                 {
-                    bool head = hit.point.y - dummy.transform.position.y > 2f * 0.78f;
-                    dummy.OnHit(Mathf.RoundToInt(def.damage * (head ? def.headshotMultiplier : 1f)), head);
+                    int dmg = ComputeDamage(def, alt, hit.point, dummy.transform, 2f, dir, out bool head);
+                    dummy.OnHit(dmg, head);
                     m_HitMarkerUntil = Time.time + 0.15f;
                 }
                 else if (hit.collider.GetComponentInParent<PlayerCombat>() != null)
                 {
                     m_HitMarkerUntil = Time.time + 0.15f;
                 }
-                else
+                else if (!melee)
                 {
                     WeaponEffects.Impact(hit.point, hit.normal);
                 }
             }
 
-            ShootRpc(origin, dir, i);
+            ShootRpc(origin, dir, i, alt);
 
             Transform muzzle = MuzzleOf(i, firstPerson: !m_Player.IsThirdPerson && !m_Scoped);
             WeaponEffects.Shot(muzzle != null ? muzzle.position : origin, end, def.kind);
             m_Audio.PlayOneShot(WeaponSounds.ShotFor(def.kind), 0.8f);
 
-            m_Player.AddRecoil(def.recoilKick * (m_Scoped ? 0.5f : 1f));
+            if (def.recoilKick > 0f) m_Player.AddRecoil(def.recoilKick * (m_Scoped ? 0.5f : 1f));
             m_ViewKick = 1f;
+            m_LastAttackWasAlt = alt;
 
             // Sniper: nach dem Schuss raus aus dem Zielfernrohr, nach dem Repetieren automatisch wieder rein.
             if (def.hasScope && m_Scoped)
@@ -291,7 +303,27 @@ namespace Project1v1.Weapons
                 m_Scoped = false;
                 m_RescopeAt = m_NextFireTime;
             }
-            if (m_Mag[i] == 0 && m_Reserve[i] > 0) m_RescopeAt = 0f;
+            if (!melee && m_Mag[i] == 0 && m_Reserve[i] > 0) m_RescopeAt = 0f;
+        }
+
+        /// <summary>
+        /// Schaden eines Treffers. Kopfschuss über die Trefferhöhe am Körper,
+        /// beim Messer stattdessen Bonus für Treffer von hinten.
+        /// </summary>
+        private static int ComputeDamage(WeaponDefinition def, bool alt, Vector3 hitPoint, Transform target,
+                                         float targetHeight, Vector3 shotDir, out bool special)
+        {
+            if (def.kind == WeaponKind.Knife)
+            {
+                float baseDamage = alt ? def.altDamage : def.damage;
+                Vector3 flatDir = shotDir;
+                flatDir.y = 0f;
+                // Von hinten: Schlagrichtung zeigt in dieselbe Richtung wie der Blick des Getroffenen.
+                special = flatDir.sqrMagnitude > 0.001f && Vector3.Dot(target.forward, flatDir.normalized) > 0.5f;
+                return Mathf.RoundToInt(baseDamage * (special ? def.backstabMultiplier : 1f));
+            }
+            special = hitPoint.y - target.position.y > targetHeight * 0.78f;
+            return Mathf.RoundToInt(def.damage * (special ? def.headshotMultiplier : 1f));
         }
 
         private float CurrentSpread(WeaponDefinition def)
@@ -327,14 +359,15 @@ namespace Project1v1.Weapons
         // ================= Server: Treffer prüfen und Schaden =================
 
         [Rpc(SendTo.Server)]
-        private void ShootRpc(Vector3 origin, Vector3 dir, int weaponIndex)
+        private void ShootRpc(Vector3 origin, Vector3 dir, int weaponIndex, bool alt)
         {
             if (weaponIndex < 0 || weaponIndex >= weapons.Count) return;
             var def = weapons[weaponIndex];
+            alt = alt && def.kind == WeaponKind.Knife;
 
             // Einfache Prüfungen gegen Schummeln: nicht zu schnell schießen, Startpunkt nahe am Spieler.
             if (Time.time < m_ServerNextFire) return;
-            m_ServerNextFire = Time.time + def.fireInterval * 0.75f;
+            m_ServerNextFire = Time.time + (alt ? def.altFireInterval : def.fireInterval) * 0.75f;
             if ((origin - (transform.position + Vector3.up * 1.5f)).sqrMagnitude > 6f * 6f) return;
             dir.Normalize();
 
@@ -345,10 +378,9 @@ namespace Project1v1.Weapons
                 var target = hit.collider.GetComponentInParent<PlayerCombat>();
                 if (target != null && target != this)
                 {
-                    float heightOnBody = hit.point.y - target.transform.position.y;
-                    bool head = heightOnBody > target.m_Player.CurrentHeight * 0.78f;
-                    int damage = Mathf.RoundToInt(def.damage * (head ? def.headshotMultiplier : 1f));
-                    target.ApplyDamageServer(damage, this, head, weaponIndex);
+                    int damage = ComputeDamage(def, alt, hit.point, target.transform,
+                                               target.m_Player.CurrentHeight, dir, out bool special);
+                    target.ApplyDamageServer(damage, this, special, weaponIndex);
                 }
             }
 
@@ -383,7 +415,7 @@ namespace Project1v1.Weapons
             Transform muzzle = MuzzleOf(weaponIndex, firstPerson: false);
             Vector3 start = muzzle != null ? muzzle.position : origin;
             WeaponEffects.Shot(start, end, kind);
-            if ((end - origin).sqrMagnitude < weapons[weaponIndex].range * weapons[weaponIndex].range * 0.98f)
+            if (kind != WeaponKind.Knife && (end - origin).sqrMagnitude < weapons[weaponIndex].range * weapons[weaponIndex].range * 0.98f)
                 WeaponEffects.Impact(end, -(end - origin).normalized);
             AudioSource.PlayClipAtPoint(WeaponSounds.ShotFor(kind), start, 1f);
         }
@@ -405,7 +437,7 @@ namespace Project1v1.Weapons
             string weaponName = weaponIndex >= 0 && weaponIndex < weapons.Count ? weapons[weaponIndex].displayName : "?";
             string text = killerId == victimId
                 ? $"{NameOf(victimId)} hat sich selbst erwischt"
-                : $"{NameOf(killerId)}  [{weaponName}]  {NameOf(victimId)}{(headshot ? "  (Kopfschuss)" : "")}";
+                : $"{NameOf(killerId)}  [{weaponName}]  {NameOf(victimId)}{(headshot ? (weaponName == "Messer" ? "  (von hinten)" : "  (Kopfschuss)") : "")}";
 
             // Die Meldung beim eigenen Spieler anzeigen (dort wird das HUD gezeichnet).
             foreach (var combat in FindObjectsByType<PlayerCombat>(FindObjectsSortMode.None))
@@ -527,9 +559,23 @@ namespace Project1v1.Weapons
                 ? new Vector3(Mathf.Cos(bobT) * 0.006f, Mathf.Abs(Mathf.Sin(bobT)) * 0.008f, 0f) * speed01
                 : Vector3.zero;
 
-            Vector3 offset = def.kind == WeaponKind.Sniper ? sniperViewOffset : pistolViewOffset;
-            m_ViewRoot.localPosition = offset + bob + new Vector3(0f, -0.25f * lower, -0.06f * m_ViewKick);
-            m_ViewRoot.localRotation = Quaternion.Euler(-10f * m_ViewKick + 30f * lower + tilt, 0f, -tilt * 0.5f);
+            Vector3 offset = def.kind == WeaponKind.Sniper ? sniperViewOffset
+                : (def.kind == WeaponKind.Knife ? knifeViewOffset : pistolViewOffset);
+            if (def.kind == WeaponKind.Knife)
+            {
+                // Messer: Schnitt quer (Linksklick) oder Stich nach vorne (Rechtsklick).
+                float k = m_ViewKick;
+                Vector3 move = m_LastAttackWasAlt ? new Vector3(-0.05f, 0.02f, 0.12f) * k : new Vector3(-0.12f, 0.03f, 0.05f) * k;
+                m_ViewRoot.localPosition = offset + bob + move + new Vector3(0f, -0.25f * lower, 0f);
+                m_ViewRoot.localRotation = m_LastAttackWasAlt
+                    ? Quaternion.Euler(-15f * k + 30f * lower, -10f * k, 0f)
+                    : Quaternion.Euler(10f * k + 30f * lower, -50f * k, -40f * k);
+            }
+            else
+            {
+                m_ViewRoot.localPosition = offset + bob + new Vector3(0f, -0.25f * lower, -0.06f * m_ViewKick);
+                m_ViewRoot.localRotation = Quaternion.Euler(-10f * m_ViewKick + 30f * lower + tilt, 0f, -tilt * 0.5f);
+            }
         }
 
         // ================= HUD =================
@@ -573,9 +619,11 @@ namespace Project1v1.Weapons
             GUI.Label(new Rect(20f, h - 75f, 250f, 40f), $"+ {hp}", big);
             GUI.color = old;
 
-            string ammo = m_Mag != null ? $"{m_Mag[i]} / {m_Reserve[i]}" : "";
+            bool melee = def.kind == WeaponKind.Knife;
+            string ammo = m_Mag != null && !melee ? $"{m_Mag[i]} / {m_Reserve[i]}" : "";
             GUI.Label(new Rect(w - 320f, h - 80f, 300f, 40f), ammo, right);
-            string status = m_Reloading ? "Nachladen ..." : (m_Mag != null && m_Mag[i] == 0 ? "Leer - R drücken" : "");
+            string status = melee ? "Links: Schnitt  Rechts: Stich  (+10% Tempo)"
+                : (m_Reloading ? "Nachladen ..." : (m_Mag != null && m_Mag[i] == 0 ? "Leer - R drücken" : ""));
             GUI.Label(new Rect(w - 320f, h - 110f, 300f, 30f), $"{def.displayName}  {status}",
                 new GUIStyle(small) { alignment = TextAnchor.LowerRight });
 
@@ -624,6 +672,7 @@ namespace Project1v1.Weapons
         private static bool ReloadPressed() => Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
         private static bool Weapon1Pressed() => Keyboard.current != null && Keyboard.current.digit1Key.wasPressedThisFrame;
         private static bool Weapon2Pressed() => Keyboard.current != null && Keyboard.current.digit2Key.wasPressedThisFrame;
+        private static bool Weapon3Pressed() => Keyboard.current != null && Keyboard.current.digit3Key.wasPressedThisFrame;
         private static bool LastWeaponPressed() => Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame;
         private static float ScrollDelta() => Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f;
 #else
@@ -632,6 +681,7 @@ namespace Project1v1.Weapons
         private static bool ReloadPressed() => Input.GetKeyDown(KeyCode.R);
         private static bool Weapon1Pressed() => Input.GetKeyDown(KeyCode.Alpha1);
         private static bool Weapon2Pressed() => Input.GetKeyDown(KeyCode.Alpha2);
+        private static bool Weapon3Pressed() => Input.GetKeyDown(KeyCode.Alpha3);
         private static bool LastWeaponPressed() => Input.GetKeyDown(KeyCode.Q);
         private static float ScrollDelta() => Input.mouseScrollDelta.y;
 #endif
