@@ -77,7 +77,7 @@ Tipp: Am einfachsten testet ihr mit einem **Build** (Schritt 3, Variante B): Ein
 |---|---|
 | W A S D | Laufen (relativ zur Blickrichtung) |
 | Maus | Umsehen |
-| Leertaste | Springen. **Gedrückt halten = Bunnyhop** (springt bei jeder Landung sofort weiter, ohne abzubremsen) |
+| Leertaste | Springen. **W + Leertaste gedrückt halten = Bunnyhop**: springt bei jeder Landung sofort weiter und wird mit jedem Sprung etwas schneller (bis 13 m/s). Unten steht dann „Bunnyhop x…“ |
 | Shift | Sprinten (nur vorwärts) |
 | Strg oder C | Ducken (in der Luft: Beine anziehen, so kommt man auf höhere Kisten) |
 | ESC | Maus freigeben, Menü zeigen (Trennen) |
