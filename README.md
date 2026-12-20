@@ -129,6 +129,9 @@ Mit **Standard** wird alles zurückgesetzt. Hat eine Szene noch kein Menü: Szen
 
 ## Waffen und Leben
 
+**3D-Waffenmodelle:** Pistole, Sniper, Scout und Katana sind detaillierte Modelle mit echten Texturen (Farbe, Normal Map, Metall/Rauheit). Quelle ist [Poly Haven](https://polyhaven.com) (CC0, frei nutzbar): „Service Pistol“ und „Bolt Action Rifle 7.62“ von Mateusz Sadek, „Antique Katana 01“ von Tal Swicegood. Sie liegen in `Assets/_Project/Resources/WeaponModels`. Fehlen die Dateien, werden die Blockmodelle benutzt.
+Sniper und Scout **repetieren** nach jedem Schuss: Kammerstängel hoch, zurück, vor, runter, mit Klack-Sound. Der Pistolenschlitten springt beim Schuss nach hinten. Das Messer hält man seitlich.
+
 **Grafik der Figuren und Waffen:** Alle Modelle werden im Code aus Grundkörpern gebaut (Würfel, Zylinder, Kugeln, Kapseln), es gibt keine fremden Assets. Jedes Teil hat ein eigenes PBR-Material: Stoff, Gummi, Kunststoff, brüniertes oder poliertes Metall, Holz, Haut, Glas oder Leuchten. Dazu kommt eine feine, im Code erzeugte Struktur. Einstellen lässt sich das in `Scripts/Player/BlockModel.cs` (`Surface`).
 
 | Taste (Aufwärmen) | Waffe | Schaden | Kopf | Magazin | Besonderheit |

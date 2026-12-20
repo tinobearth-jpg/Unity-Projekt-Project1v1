@@ -42,8 +42,66 @@ namespace Project1v1.Weapons
             }
         }
 
-        /// <summary>Schweres Repetier-Scharfschützengewehr mit Zielfernrohr (ca. 1,15 m lang).</summary>
+        // ================= Detaillierte 3D-Modelle (Poly Haven, CC0) =================
+        // Fehlen die Dateien, wird automatisch das Blockmodell gebaut.
+
+        /// <summary>Teil eines Waffenmodells, das sich beim Repetieren bewegt (Kammerstängel).</summary>
+        public const string BoltName = "bolt";
+        /// <summary>Schlitten der Pistole, der beim Schuss nach hinten springt.</summary>
+        public const string SlideName = "slide";
+
+        /// <summary>Schweres Repetiergewehr: detailliertes Gewehr mit großem Zielfernrohr und Mündungsbremse.</summary>
         public static Transform BuildSniper(Transform parent)
+        {
+            var root = ImportedWeaponModels.Build("rifle", parent, "Sniper");
+            if (root == null) return BuildSniperBlocks(parent);
+            var scope = root.Find("scope");
+            if (scope != null)
+            {
+                // Großes Zielfernrohr: Original länger und dicker machen, etwas höher setzen.
+                scope.localScale = new Vector3(1.5f, 1.5f, 1.9f);
+                scope.localPosition += new Vector3(0f, 0.012f, 0f);
+            }
+            Part(root, "Muendungsbremse", new Vector3(0f, 0.075f, 0.95f), new Vector3(0.032f, 0.032f, 0.07f), Metal);
+            Part(root, "Muendungsbremse_Schlitz", new Vector3(0f, 0.075f, 0.95f), new Vector3(0.04f, 0.01f, 0.03f), Black);
+            AddMuzzle(root, new Vector3(0f, 0.075f, 0.99f));
+            return root;
+        }
+
+        /// <summary>Leichtes Repetiergewehr: dasselbe Gewehr, etwas kürzer, mit dem kleinen Original-Zielfernrohr.</summary>
+        public static Transform BuildScout(Transform parent)
+        {
+            if (!ImportedWeaponModels.Has("rifle")) return BuildScoutBlocks(parent);
+            var holder = new GameObject("Scout").transform;
+            holder.SetParent(parent, false);
+            var root = ImportedWeaponModels.Build("rifle", holder, "Scout_Modell");
+            root.localScale = new Vector3(0.95f, 0.95f, 0.85f);
+            var scope = root.Find("scope");
+            if (scope != null) scope.localScale = new Vector3(1.15f, 1.15f, 1.3f);
+            AddMuzzle(holder, new Vector3(0f, 0.074f, 0.8f));
+            return holder;
+        }
+
+        /// <summary>Halbautomatische Pistole mit beweglichem Schlitten.</summary>
+        public static Transform BuildPistol(Transform parent)
+        {
+            var root = ImportedWeaponModels.Build("pistol", parent, "Pistole");
+            if (root == null) return BuildPistolBlocks(parent);
+            AddMuzzle(root, new Vector3(0f, 0.066f, 0.185f));
+            return root;
+        }
+
+        /// <summary>Katana mit gewickeltem Griff und gebogener Klinge.</summary>
+        public static Transform BuildKatana(Transform parent)
+        {
+            var root = ImportedWeaponModels.Build("katana", parent, "Katana");
+            if (root == null) return BuildKatanaBlocks(parent);
+            AddMuzzle(root, new Vector3(0f, 0.03f, 0.85f));
+            return root;
+        }
+
+        /// <summary>Schweres Repetier-Scharfschützengewehr mit Zielfernrohr (ca. 1,15 m lang).</summary>
+        private static Transform BuildSniperBlocks(Transform parent)
         {
             var root = new GameObject("Sniper").transform;
             root.SetParent(parent, false);
@@ -55,7 +113,7 @@ namespace Project1v1.Weapons
             Part(root, "Wangenauflage", new Vector3(0f, 0.065f, -0.22f), new Vector3(0.055f, 0.03f, 0.18f), OliveDark);
             Part(root, "Gehaeuse", new Vector3(0f, 0.02f, 0.12f), new Vector3(0.075f, 0.1f, 0.4f), Olive);
             Part(root, "Magazin", new Vector3(0f, -0.06f, 0.1f), new Vector3(0.05f, 0.08f, 0.09f), Black);
-            Part(root, "Verschluss", new Vector3(0.05f, 0.04f, -0.02f), new Vector3(0.07f, 0.02f, 0.02f), Metal);
+            Part(root, BoltName, new Vector3(0.05f, 0.04f, -0.02f), new Vector3(0.07f, 0.02f, 0.02f), Metal);
             Part(root, "Verschluss_Knopf", new Vector3(0.085f, 0.03f, -0.02f), new Vector3(0.025f, 0.025f, 0.025f), Metal);
             Part(root, "Lauf", new Vector3(0f, 0.035f, 0.6f), new Vector3(0.03f, 0.03f, 0.6f), Metal);
             Part(root, "Muendungsbremse", new Vector3(0f, 0.035f, 0.92f), new Vector3(0.05f, 0.045f, 0.08f), Metal);
@@ -73,7 +131,7 @@ namespace Project1v1.Weapons
         }
 
         /// <summary>Schwere halbautomatische Pistole (ca. 0,27 m lang).</summary>
-        public static Transform BuildPistol(Transform parent)
+        private static Transform BuildPistolBlocks(Transform parent)
         {
             var root = new GameObject("Pistole").transform;
             root.SetParent(parent, false);
@@ -82,7 +140,7 @@ namespace Project1v1.Weapons
             Part(root, "Griffschalen", new Vector3(0f, -0.04f, -0.01f), new Vector3(0.04f, 0.08f, 0.035f), new Color(0.25f, 0.2f, 0.15f), new Vector3(-12f, 0f, 0f));
             Part(root, "Rahmen", new Vector3(0f, 0.025f, 0.06f), new Vector3(0.034f, 0.03f, 0.2f), Metal);
             Part(root, "Abzugbuegel", new Vector3(0f, 0f, 0.04f), new Vector3(0.012f, 0.03f, 0.05f), Metal);
-            Part(root, "Schlitten", new Vector3(0f, 0.06f, 0.07f), new Vector3(0.038f, 0.045f, 0.25f), MetalLight);
+            Part(root, SlideName, new Vector3(0f, 0.06f, 0.07f), new Vector3(0.038f, 0.045f, 0.25f), MetalLight);
             Part(root, "Hahn", new Vector3(0f, 0.065f, -0.06f), new Vector3(0.012f, 0.025f, 0.015f), Metal);
             Part(root, "Kimme", new Vector3(0f, 0.088f, -0.04f), new Vector3(0.03f, 0.01f, 0.01f), Black);
             Part(root, "Korn", new Vector3(0f, 0.088f, 0.18f), new Vector3(0.008f, 0.012f, 0.01f), Black);
@@ -145,7 +203,7 @@ namespace Project1v1.Weapons
         }
 
         /// <summary>Leichtes Repetiergewehr mit kurzem Zielfernrohr (ca. 1 m), sandfarben.</summary>
-        public static Transform BuildScout(Transform parent)
+        private static Transform BuildScoutBlocks(Transform parent)
         {
             var root = new GameObject("Scout").transform;
             root.SetParent(parent, false);
@@ -155,7 +213,7 @@ namespace Project1v1.Weapons
             Part(root, "Schaft_Loch", new Vector3(0f, -0.005f, -0.24f), new Vector3(0.05f, 0.03f, 0.14f), Black);
             Part(root, "Gehaeuse", new Vector3(0f, 0.02f, 0.1f), new Vector3(0.055f, 0.075f, 0.34f), Sand);
             Part(root, "Magazin", new Vector3(0f, -0.04f, 0.07f), new Vector3(0.035f, 0.06f, 0.06f), Black);
-            Part(root, "Verschluss", new Vector3(0.04f, 0.035f, -0.01f), new Vector3(0.05f, 0.015f, 0.015f), Metal);
+            Part(root, BoltName, new Vector3(0.04f, 0.035f, -0.01f), new Vector3(0.05f, 0.015f, 0.015f), Metal);
             Part(root, "Lauf", new Vector3(0f, 0.03f, 0.5f), new Vector3(0.022f, 0.022f, 0.5f), Metal);
             Part(root, "Zweibein", new Vector3(0f, 0.005f, 0.34f), new Vector3(0.05f, 0.02f, 0.03f), Black);
 
@@ -191,7 +249,7 @@ namespace Project1v1.Weapons
         }
 
         /// <summary>Langes Schwert mit rotem Griffband (ca. 1 m), Klinge zeigt nach vorne.</summary>
-        public static Transform BuildKatana(Transform parent)
+        private static Transform BuildKatanaBlocks(Transform parent)
         {
             var root = new GameObject("Katana").transform;
             root.SetParent(parent, false);
