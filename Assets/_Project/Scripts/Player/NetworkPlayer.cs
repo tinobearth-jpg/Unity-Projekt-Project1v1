@@ -107,6 +107,13 @@ namespace Project1v1.Player
         [Tooltip("Leichtes Wippen der Kamera beim Laufen. 0 = aus.")]
         public float headBobAmount = 0.035f;
 
+        [Header("Third Person (Taste V)")]
+        [Tooltip("Abstand der Kamera hinter dem Spieler.")]
+        public float thirdPersonDistance = 4f;
+        [Tooltip("Kamera etwas nach rechts versetzt (über die Schulter).")]
+        public float thirdPersonShoulder = 0.6f;
+        public float thirdPersonHeight = 0.3f;
+
         [Header("Anzeige")]
         public bool showCrosshair = true;
         public bool showSpeed = true;
@@ -139,6 +146,9 @@ namespace Project1v1.Player
         private float m_WallRunCooldownUntil;
         private float m_CamRoll;
         private Vector3 m_GroundNormal = Vector3.up;
+        private bool m_ThirdPerson;
+        private float m_CurrentCamDistance;
+        private GameObject m_Dummy;
         private Vector3 m_LastWallHitNormal;
         private float m_LastWallHitTime = -10f;
         private float m_CurrentHeight;
@@ -179,9 +189,8 @@ namespace Project1v1.Player
                 m_Camera.fieldOfView = fieldOfView;
                 m_Camera.nearClipPlane = 0.05f;
             }
-            // Eigenen Körper nicht sehen, aber Schatten behalten.
-            foreach (var r in GetComponentsInChildren<Renderer>())
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            // Eigenen Körper in der Ego-Sicht nicht sehen, aber Schatten behalten.
+            SetOwnBodyVisible(false);
 
             LockCursor(true);
         }
@@ -189,6 +198,7 @@ namespace Project1v1.Player
         public override void OnNetworkDespawn()
         {
             if (IsOwner) LockCursor(false);
+            if (m_Dummy != null) Destroy(m_Dummy);
         }
 
         private void Update()
@@ -207,6 +217,14 @@ namespace Project1v1.Player
 
             bool hasControl = Cursor.lockState == CursorLockMode.Locked;
             float dt = Time.deltaTime;
+
+            // ---- Ansicht wechseln und Test-Bot ----
+            if (hasControl && ThirdPersonPressed())
+            {
+                m_ThirdPerson = !m_ThirdPerson;
+                SetOwnBodyVisible(m_ThirdPerson);
+            }
+            if (hasControl && DummyPressed()) PlaceDummy();
 
             // ---- Umsehen ----
             if (hasControl)
@@ -451,6 +469,27 @@ namespace Project1v1.Player
 
             Quaternion rot = transform.rotation * Quaternion.Euler(m_Pitch, 0f, m_CamRoll);
             Vector3 pos = cameraPivot.position + transform.rotation * bob + Vector3.down * m_LandingDip;
+            if (m_ThirdPerson)
+            {
+                // Kamera hinter und über dem Spieler. Stößt sie an eine Wand, rückt sie näher heran.
+                Vector3 pivot = cameraPivot.position + Vector3.up * thirdPersonHeight;
+                Vector3 offset = rot * new Vector3(thirdPersonShoulder, 0f, -thirdPersonDistance);
+                float wanted = offset.magnitude;
+                Vector3 dir = offset / wanted;
+                float allowed = wanted;
+                if (Physics.SphereCast(pivot, 0.2f, dir, out var camHit, wanted, ~0, QueryTriggerInteraction.Ignore)
+                    && camHit.collider != m_Controller)
+                    allowed = Mathf.Max(camHit.distance - 0.05f, 0.3f);
+                // Schnell heranrücken, langsam wieder zurück (kein Ruckeln).
+                m_CurrentCamDistance = allowed < m_CurrentCamDistance
+                    ? allowed
+                    : Mathf.Lerp(m_CurrentCamDistance, allowed, dt * 6f);
+                pos = pivot + dir * m_CurrentCamDistance;
+            }
+            else
+            {
+                m_CurrentCamDistance = 0f;
+            }
             m_Camera.transform.SetPositionAndRotation(pos, rot);
 
             // Sichtfeld etwas weiter, wenn man schnell ist.
@@ -490,6 +529,72 @@ namespace Project1v1.Player
             if (add <= 0f) return vel;
             float step = Mathf.Min(airAcceleration * wishSpeed * dt, add);
             return vel + wishDir * step;
+        }
+
+        // ---------- Third Person und Test-Bot ----------
+
+        private void SetOwnBodyVisible(bool visible)
+        {
+            var mode = visible ? UnityEngine.Rendering.ShadowCastingMode.On
+                               : UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            foreach (var r in GetComponentsInChildren<Renderer>())
+                r.shadowCastingMode = mode;
+        }
+
+        /// <summary>
+        /// Stellt einen stehenden Test-Bot 4 m vor den Spieler (nochmal drücken = versetzen).
+        /// Er sieht aus wie das Spielermodell, ist aber nur auf dem eigenen PC zu sehen.
+        /// </summary>
+        private void PlaceDummy()
+        {
+            if (m_Dummy == null)
+            {
+                m_Dummy = new GameObject("Bot (Testpuppe)");
+                var cc = m_Dummy.AddComponent<CharacterController>();
+                cc.height = standingHeight;
+                cc.radius = m_Controller.radius;
+                cc.center = new Vector3(0f, standingHeight * 0.5f, 0f);
+
+                // Das Aussehen vom eigenen Spielermodell kopieren (alle sichtbaren Teile).
+                foreach (Transform child in transform)
+                {
+                    if (child.GetComponentInChildren<Renderer>() == null) continue;
+                    var copy = Instantiate(child.gameObject, m_Dummy.transform);
+                    copy.name = child.name;
+                    copy.transform.localPosition = child.localPosition;
+                    copy.transform.localRotation = child.localRotation;
+                    copy.transform.localScale = child.localScale;
+                }
+                // Stehende Pose, auch wenn man gerade geduckt ist.
+                var body = m_Dummy.transform.Find("Body");
+                if (body != null)
+                {
+                    body.localPosition = new Vector3(0f, standingHeight * 0.5f, 0f);
+                    body.localScale = new Vector3(body.localScale.x, standingHeight * 0.5f, body.localScale.z);
+                }
+                var visor = m_Dummy.transform.Find("Visor");
+                if (visor != null)
+                    visor.localPosition = new Vector3(visor.localPosition.x, standingHeight - 0.45f, visor.localPosition.z);
+
+                foreach (var r in m_Dummy.GetComponentsInChildren<Renderer>())
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                if (body != null && body.TryGetComponent<Renderer>(out var bodyRenderer))
+                    bodyRenderer.material.color = new Color(1f, 0.8f, 0.2f); // gelb = Bot
+            }
+
+            // 4 m vor dem Spieler auf den Boden stellen, Blick zum Spieler.
+            Vector3 flatForward = transform.forward;
+            flatForward.y = 0f;
+            flatForward.Normalize();
+            Vector3 spot = transform.position + flatForward * 4f;
+            if (Physics.Raycast(spot + Vector3.up * 3f, Vector3.down, out var groundHit, 50f, ~0, QueryTriggerInteraction.Ignore)
+                && groundHit.collider != m_Controller && groundHit.collider.gameObject != m_Dummy)
+                spot = groundHit.point;
+
+            var dummyCc = m_Dummy.GetComponent<CharacterController>();
+            dummyCc.enabled = false; // sonst blockiert der eigene Collider das Versetzen
+            m_Dummy.transform.SetPositionAndRotation(spot, Quaternion.LookRotation(-flatForward, Vector3.up));
+            dummyCc.enabled = true;
         }
 
         // ---------- Wallrun ----------
@@ -623,6 +728,9 @@ namespace Project1v1.Player
                 GUI.DrawTexture(new Rect(cx + 3f, cy - 1f, 6f, 2f), Texture2D.whiteTexture);
                 GUI.color = old;
             }
+            GUI.Label(new Rect(10f, Screen.height - 30f, 400f, 25f),
+                m_ThirdPerson ? "V: Ego-Sicht   B: Bot hinstellen" : "V: Third Person   B: Bot hinstellen");
+
             if (showSpeed)
             {
                 float speed = new Vector3(m_Velocity.x, 0f, m_Velocity.z).magnitude;
@@ -668,6 +776,8 @@ namespace Project1v1.Player
         private static bool CrouchHeld() => Keyboard.current != null &&
             (Keyboard.current.leftCtrlKey.isPressed || Keyboard.current.cKey.isPressed);
         private static bool EscapePressed() => Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+        private static bool ThirdPersonPressed() => Keyboard.current != null && Keyboard.current.vKey.wasPressedThisFrame;
+        private static bool DummyPressed() => Keyboard.current != null && Keyboard.current.bKey.wasPressedThisFrame;
         private static bool ClickPressed() => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
         private static Vector2 MousePosition() => Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
 #else
@@ -678,6 +788,8 @@ namespace Project1v1.Player
         private static bool SprintHeld() => Input.GetKey(KeyCode.LeftShift);
         private static bool CrouchHeld() => Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.C);
         private static bool EscapePressed() => Input.GetKeyDown(KeyCode.Escape);
+        private static bool ThirdPersonPressed() => Input.GetKeyDown(KeyCode.V);
+        private static bool DummyPressed() => Input.GetKeyDown(KeyCode.B);
         private static bool ClickPressed() => Input.GetMouseButtonDown(0);
         private static Vector2 MousePosition() => Input.mousePosition;
 #endif
