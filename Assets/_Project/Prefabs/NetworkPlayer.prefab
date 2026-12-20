@@ -374,6 +374,9 @@ MonoBehaviour:
   airSpeedCap: 0.9
   maxSpeed: 16
   holdJumpToBunnyhop: 1
+  bunnyhopSpeedGain: 0.8
+  bunnyhopMaxSpeed: 13
+  bunnyhopWindow: 0.15
   jumpHeight: 1.15
   gravity: -22
   coyoteTime: 0.1
