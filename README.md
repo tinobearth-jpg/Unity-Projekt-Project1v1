@@ -148,6 +148,8 @@ Mit **Standard** wird alles zurückgesetzt. Hat eine Szene noch kein Menü: Szen
 - Wer zuerst **11 Runden** gewinnt, gewinnt das Match. Nach 10 s startet automatisch ein neues Match.
 - Oben in der Leiste: Rundenstand **Host : Client**, aktuelle Runde. In der Mitte ein Banner, wer die Runde gewonnen hat.
 - Alles entscheidet der Server/Host (`RoundSystem.cs`).
+- **Gegen den Bot üben:** im Hauptmenü **„Gegen Bot üben“** oder im Spiel mit ESC → **„Bot hinzufügen“** (nur als Host, solange kein Mitspieler da ist). Der gelbe Bot spawnt auf der roten Seite, läuft auf dich zu, weicht aus und schießt mit der Pistole. Die Runden zählen wie im echten Match (Host : Bot). Tritt ein echter Mitspieler bei, verschwindet der Bot.
+- **Spawn:** Host = Team blau (Spawn_Host), Client/Bot = Team rot (Spawn_Client). Man wird nach dem Beitreten immer auf den Spawnpunkt seines Teams gesetzt.
 
 ## Movement-Testgelände
 

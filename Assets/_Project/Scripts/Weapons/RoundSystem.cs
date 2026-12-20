@@ -51,6 +51,9 @@ namespace Project1v1.Weapons
         // Nur Server
         private float m_ServerPhaseEnd;
 
+        /// <summary>Übungs-Bot als Gegner (nur auf dem Host, solange kein echter Mitspieler da ist).</summary>
+        public PracticeBot Bot { get; set; }
+
         /// <summary>Darf gerade Schaden gemacht werden? (Nicht in den Pausen.)</summary>
         public bool DamageAllowed => Phase == RoundPhase.Playing || Phase == RoundPhase.Warmup;
 
@@ -67,7 +70,9 @@ namespace Project1v1.Weapons
             if (!IsServer) return;
 
             var players = AllPlayers();
-            if (players.Count < 2)
+            // Echter Mitspieler da? Dann hat er Vorrang vor dem Bot.
+            if (players.Count >= 2 && Bot != null) Bot.Remove();
+            if (players.Count + (Bot != null ? 1 : 0) < 2)
             {
                 if (Phase != RoundPhase.Warmup) SetPhase(RoundPhase.Warmup, 0ul, 0f);
                 return;
@@ -92,6 +97,15 @@ namespace Project1v1.Weapons
         {
             if (!IsServer || Phase != RoundPhase.Playing) return;
 
+            // Vom Bot getötet: Runde für den Bot.
+            if (attacker == null && Bot != null)
+            {
+                Bot.RoundWins++;
+                if (Bot.RoundWins >= WinsNeeded) SetPhase(RoundPhase.MatchOver, PracticeBot.BotId, MatchOverPause);
+                else SetPhase(RoundPhase.RoundOver, PracticeBot.BotId, RoundOverPause);
+                return;
+            }
+
             // Selbst getötet? Dann bekommt der andere die Runde.
             PlayerCombat winner = attacker;
             if (winner == null || winner == victim)
@@ -109,9 +123,21 @@ namespace Project1v1.Weapons
                 SetPhase(RoundPhase.RoundOver, winner.OwnerClientId, RoundOverPause);
         }
 
+        /// <summary>Server: Der Bot wurde getötet.</summary>
+        public void ServerOnBotKilled(PlayerCombat attacker)
+        {
+            if (!IsServer || Phase != RoundPhase.Playing || attacker == null) return;
+            attacker.ServerAddRoundWin();
+            if (attacker.RoundWins >= WinsNeeded)
+                SetPhase(RoundPhase.MatchOver, attacker.OwnerClientId, MatchOverPause);
+            else
+                SetPhase(RoundPhase.RoundOver, attacker.OwnerClientId, RoundOverPause);
+        }
+
         private void ResetMatch()
         {
             Round = 0;
+            if (Bot != null) Bot.RoundWins = 0;
             foreach (var p in AllPlayers()) p.ServerResetRoundWins();
             StartRound();
         }
@@ -120,6 +146,7 @@ namespace Project1v1.Weapons
         {
             Round++;
             foreach (var p in AllPlayers()) p.ServerResetForRound();
+            if (Bot != null) Bot.ResetForRound();
             SetPhase(RoundPhase.Playing, 0ul, 0f);
         }
 
@@ -172,14 +199,16 @@ namespace Project1v1.Weapons
             DrawRect(bar, new Color(0f, 0f, 0f, 0.55f));
 
             Color hostColor = host != null ? host.TeamColor : new Color(0.2f, 0.5f, 1f);
-            Color clientColor = client != null ? client.TeamColor : new Color(1f, 0.3f, 0.25f);
+            bool vsBot = client == null && Bot != null;
+            Color clientColor = client != null ? client.TeamColor : (vsBot ? PracticeBot.BotColor : new Color(1f, 0.3f, 0.25f));
+            int clientWins = client != null ? client.RoundWins : (vsBot ? Bot.RoundWins : 0);
             DrawRect(new Rect(bar.x, bar.y, 8f, barH), hostColor);
             DrawRect(new Rect(bar.xMax - 8f, bar.y, 8f, barH), clientColor);
 
             GUI.Label(new Rect(bar.x + 14f, bar.y, 110f, barH), Label("Host", host), new GUIStyle(center) { alignment = TextAnchor.MiddleLeft });
-            GUI.Label(new Rect(bar.xMax - 124f, bar.y, 110f, barH), Label("Client", client), new GUIStyle(center) { alignment = TextAnchor.MiddleRight });
+            GUI.Label(new Rect(bar.xMax - 124f, bar.y, 110f, barH), vsBot ? "Bot" : Label("Client", client), new GUIStyle(center) { alignment = TextAnchor.MiddleRight });
             GUI.Label(new Rect(cx - 90f, bar.y - 4f, 180f, 34f),
-                $"{(host != null ? host.RoundWins : 0)}  :  {(client != null ? client.RoundWins : 0)}", score);
+                $"{(host != null ? host.RoundWins : 0)}  :  {clientWins}", score);
             string sub = Phase == RoundPhase.Warmup ? "Warte auf 2. Spieler" : $"Runde {Mathf.Max(Round, 1)}  ·  bis {WinsNeeded}";
             GUI.Label(new Rect(cx - 120f, bar.y + 26f, 240f, 20f), sub, new GUIStyle(center) { fontSize = 12 });
 
@@ -191,7 +220,7 @@ namespace Project1v1.Weapons
                 int seconds = Mathf.Max(0, Mathf.CeilToInt(m_LocalPhaseEnd - Time.time));
                 string title = match ? $"{winner} gewinnt das Match!" : $"{winner} gewinnt die Runde";
                 string info = match
-                    ? $"{(host != null ? host.RoundWins : 0)} : {(client != null ? client.RoundWins : 0)}   ·   Neues Match in {seconds} s"
+                    ? $"{(host != null ? host.RoundWins : 0)} : {clientWins}   ·   Neues Match in {seconds} s"
                     : $"Nächste Runde in {seconds} s";
 
                 var banner = new Rect(cx - 300f, h * 0.28f, 600f, 90f);
@@ -213,6 +242,7 @@ namespace Project1v1.Weapons
 
         private static string NameOf(ulong clientId)
         {
+            if (clientId == PracticeBot.BotId) return "Der Bot";
             string role = clientId == NetworkManager.ServerClientId ? "Host" : "Client";
             bool me = NetworkManager.Singleton != null && NetworkManager.Singleton.LocalClientId == clientId;
             return me ? "Du" : role;

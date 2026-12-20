@@ -282,7 +282,8 @@ namespace Project1v1.Weapons
                     dummy.OnHit(dmg, head);
                     m_HitMarkerUntil = Time.time + 0.15f;
                 }
-                else if (hit.collider.GetComponentInParent<PlayerCombat>() != null)
+                else if (hit.collider.GetComponentInParent<PlayerCombat>() != null
+                         || hit.collider.GetComponentInParent<PracticeBot>() != null)
                 {
                     m_HitMarkerUntil = Time.time + 0.15f;
                 }
@@ -380,8 +381,14 @@ namespace Project1v1.Weapons
             if (RaycastShot(origin, dir, def.range, out var hit))
             {
                 end = hit.point;
+                var bot = hit.collider.GetComponentInParent<PracticeBot>();
                 var target = hit.collider.GetComponentInParent<PlayerCombat>();
-                if (target != null && target != this)
+                if (bot != null)
+                {
+                    int damage = ComputeDamage(def, alt, hit.point, bot.transform, 2f, dir, out bool special);
+                    bot.ServerTakeDamage(damage, this, special, weaponIndex);
+                }
+                else if (target != null && target != this)
                 {
                     int damage = ComputeDamage(def, alt, hit.point, target.transform,
                                                target.m_Player.CurrentHeight, dir, out bool special);
@@ -404,12 +411,25 @@ namespace Project1v1.Weapons
 
             // Tot: zählen, allen melden, Leben auffüllen und beim Getroffenen respawnen.
             m_Deaths.Value++;
-            if (attacker != this) attacker.m_Kills.Value++;
+            if (attacker != null && attacker != this) attacker.m_Kills.Value++;
             m_Health.Value = MaxHealth;
-            KillFeedRpc(attacker.OwnerClientId, OwnerClientId, headshot, weaponIndex);
+            KillFeedRpc(attacker != null ? attacker.OwnerClientId : PracticeBot.BotId, OwnerClientId, headshot, weaponIndex);
             DiedRpc();
             RoundSystem.Instance.ServerOnKill(this, attacker);
         }
+
+        // ================= Übungs-Bot (nur auf dem Host) =================
+
+        /// <summary>Der Bot trifft diesen Spieler (attacker = null heißt: der Bot).</summary>
+        public void ServerTakeBotDamage(int damage, bool headshot, int weaponIndex)
+            => ApplyDamageServer(damage, null, headshot, weaponIndex);
+
+        public void ServerAddKill() => m_Kills.Value++;
+
+        public void ServerAnnounceKill(ulong killerId, ulong victimId, bool special, int weaponIndex)
+            => KillFeedRpc(killerId, victimId, special, weaponIndex);
+
+        public int IndexOfKind(WeaponKind kind) => weapons.FindIndex(w => w.kind == kind);
 
         // ================= Runden (vom RoundSystem auf dem Server aufgerufen) =================
 
@@ -480,6 +500,7 @@ namespace Project1v1.Weapons
 
         private string NameOf(ulong clientId)
         {
+            if (clientId == PracticeBot.BotId) return "Bot";
             string role = clientId == Unity.Netcode.NetworkManager.ServerClientId ? "Host" : "Client";
             return clientId == NetworkManager.LocalClientId ? $"Du ({role})" : role;
         }
