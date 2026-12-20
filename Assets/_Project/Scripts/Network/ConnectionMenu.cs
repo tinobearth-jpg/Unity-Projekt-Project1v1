@@ -41,6 +41,8 @@ namespace Project1v1.Network
             }
 
             nm.NetworkConfig.ConnectionApproval = true;
+            // 60 Updates pro Sekunde statt 30: der Gegner bewegt sich flüssiger und genauer.
+            nm.NetworkConfig.TickRate = 60;
             nm.ConnectionApprovalCallback = ApproveConnection;
             nm.OnClientConnectedCallback += OnClientConnected;
             nm.OnClientDisconnectCallback += OnClientDisconnected;

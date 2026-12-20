@@ -13,7 +13,7 @@ Dieses Repository enthält noch **kein komplettes Unity-Projekt**, nur unsere ei
 | `.gitignore` | Unity-Standard: `Library`, `Temp`, `Builds` usw. kommen nicht ins Git |
 | `Assets/_Project/Scripts/Network/ConnectionMenu.cs` | Menü mit „Host starten“ und „Beitreten“ per IP, max. 2 Spieler, Spawnpunkte |
 | `Assets/_Project/Scripts/Network/ClientNetworkTransform.cs` | Synchronisiert die Position; jeder Spieler sendet seine eigene Bewegung |
-| `Assets/_Project/Scripts/Player/NetworkPlayer.cs` | Einfache Ego-Steuerung: WASD, Maus, Springen, Sprinten |
+| `Assets/_Project/Scripts/Player/NetworkPlayer.cs` | Ego-Steuerung: schnelles Movement mit Ducken, Air-Strafe und Bunnyhop |
 | `Assets/_Project/Editor/MultiplayerTestSceneBuilder.cs` | Baut die Testszene und den Spieler per Menüklick automatisch |
 
 Das eigentliche Unity-Projekt (Ordner `ProjectSettings`, `Packages`, URP-Einstellungen) erstellt **einer von euch einmal** in Unity und lädt es hoch. Das geht so:
@@ -75,12 +75,17 @@ Tipp: Am einfachsten testet ihr mit einem **Build** (Schritt 3, Variante B): Ein
 
 | Taste | Aktion |
 |---|---|
-| W A S D | Laufen |
+| W A S D | Laufen (relativ zur Blickrichtung) |
 | Maus | Umsehen |
-| Leertaste | Springen |
-| Shift | Sprinten |
+| Leertaste | Springen. **Gedrückt halten = Bunnyhop** (springt bei jeder Landung sofort weiter, ohne abzubremsen) |
+| Shift | Sprinten (nur vorwärts) |
+| Strg oder C | Ducken (in der Luft: Beine anziehen, so kommt man auf höhere Kisten) |
 | ESC | Maus freigeben, Menü zeigen (Trennen) |
 | Linksklick ins Bild | Maus wieder einfangen |
+
+**Air-Strafe:** In der Luft **nicht W** drücken, sondern **A oder D** halten und die Maus gleichzeitig **in dieselbe Richtung** drehen. So lenkt man in der Luft und wird mit Bunnyhop sogar schneller. Unten in der Mitte steht das aktuelle Tempo in m/s.
+
+Alle Werte (Tempo, Reibung, Sprunghöhe, Luftsteuerung, Sichtfeld, Mausempfindlichkeit ...) lassen sich am Prefab `Assets/_Project/Prefabs/NetworkPlayer` im Inspector bei der Komponente **Network Player** einstellen, ohne Code. Tipp: Werte im Play-Modus ausprobieren, merken, nach dem Stoppen eintragen (Änderungen im Play-Modus gehen beim Stoppen verloren).
 
 Wer aus der Arena fällt, landet wieder am Spawn.
 
@@ -106,4 +111,4 @@ Wer aus der Arena fällt, landet wieder am Spawn.
 
 ## Nächste Schritte (Roadmap 03)
 
-Eigenes Movement mit Ducken, Air-Strafe und Bunnyhop in `NetworkPlayer.cs`. Danach Waffen und Runden.
+Movement mit Ducken, Air-Strafe und Bunnyhop ist drin (`NetworkPlayer.cs`). Jetzt gemeinsam die Werte abstimmen, danach Waffen und Runden (Roadmap 04).
