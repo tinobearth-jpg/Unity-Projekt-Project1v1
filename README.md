@@ -93,6 +93,20 @@ Wer aus der Arena fällt, landet wieder am Spawn.
 
 ---
 
+## Movement-Testgelände
+
+Menü **Project1v1 → Movement-Testgelände erstellen** baut die Szene `Assets/_Project/Scenes/MovementTest` (140 × 140 m, nur Blöcke, 14 m hohe Außenwände):
+
+| Bereich | Farbe | Zum Testen |
+|---|---|---|
+| Westen (links vom Spawn) | blau | Wallrun-Korridor (zwei 8 m hohe Wände, 7 m Abstand), Zickzack-Wände, freistehende Wände |
+| Mitte (geradeaus) | orange / rot | Hügel: Rampe hoch, oben Plattform, 40 m lange Abfahrt zum Sliden. Dahinter ein roter Tunnel (nur geduckt oder slidend), dann kleine Hubbel |
+| Osten (rechts) | grün / blau | Kisten 0,5–3 m (Crouch-Jumps), Treppe auf Plattform mit Rampe runter, Säulen, Steilrampe |
+
+Danach **Play → Host starten**. Die Szene wird automatisch die erste in der Build-Liste. Die alte Szene `MultiplayerTest` bleibt erhalten.
+
+---
+
 ## Wenn es nicht klappt
 
 | Problem | Lösung |
