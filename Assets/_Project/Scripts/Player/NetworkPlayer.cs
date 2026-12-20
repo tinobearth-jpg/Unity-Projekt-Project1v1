@@ -45,6 +45,12 @@ namespace Project1v1.Player
         public float maxSpeed = 16f;
         [Tooltip("Leertaste halten = bei jeder Landung sofort wieder springen.")]
         public bool holdJumpToBunnyhop = true;
+        [Tooltip("Tempo-Bonus pro Bunnyhop (m/s), wenn man direkt nach der Landung wieder abspringt und dabei läuft.")]
+        public float bunnyhopSpeedGain = 0.8f;
+        [Tooltip("Bis zu diesem Tempo bringt der Bunnyhop-Bonus etwas (m/s).")]
+        public float bunnyhopMaxSpeed = 13f;
+        [Tooltip("So kurz nach der Landung muss man wieder abspringen, damit es als Bunnyhop zählt (Sekunden).")]
+        public float bunnyhopWindow = 0.15f;
 
         [Header("Springen und Schwerkraft")]
         public float jumpHeight = 1.15f;
@@ -94,6 +100,8 @@ namespace Project1v1.Player
         private bool m_Grounded;
         private float m_LastGroundedTime = -10f;
         private float m_LastJumpPressedTime = -10f;
+        private float m_LandTime = -10f;
+        private int m_HopChain;
         private float m_CurrentHeight;
         private float m_BobTimer;
         private float m_LandingDip;
@@ -199,6 +207,9 @@ namespace Project1v1.Player
 
             Vector3 horizontal = new Vector3(m_Velocity.x, 0f, m_Velocity.z);
 
+            // Zu lange am Boden geblieben: Bunnyhop-Kette ist vorbei.
+            if (m_Grounded && !jumpNow && Time.time - m_LandTime > bunnyhopWindow) m_HopChain = 0;
+
             if (m_Grounded && !jumpNow)
             {
                 // Am Boden: erst bremsen, dann beschleunigen.
@@ -215,6 +226,21 @@ namespace Project1v1.Player
 
             if (jumpNow)
             {
+                // Bunnyhop: direkt nach der Landung wieder abgesprungen und am Laufen?
+                // Dann gibt es etwas Tempo dazu (bis bunnyhopMaxSpeed).
+                bool chained = Time.time - m_LandTime <= bunnyhopWindow;
+                float hSpeed = horizontal.magnitude;
+                if (chained && inputAmount > 0.1f && hSpeed > 1f)
+                {
+                    m_HopChain++;
+                    if (hSpeed < bunnyhopMaxSpeed)
+                        horizontal *= Mathf.Min(hSpeed + bunnyhopSpeedGain, bunnyhopMaxSpeed) / hSpeed;
+                }
+                else
+                {
+                    m_HopChain = 0;
+                }
+
                 m_Velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
                 m_LastJumpPressedTime = -10f;
                 m_LastGroundedTime = -10f;
@@ -239,6 +265,7 @@ namespace Project1v1.Player
             CollisionFlags flags = m_Controller.Move(m_Velocity * dt);
             m_Grounded = m_Controller.isGrounded;
             if (m_Grounded) m_LastGroundedTime = Time.time;
+            if (!wasGrounded && m_Grounded) m_LandTime = Time.time;
 
             // An Wand gestoßen: Tempo in die Wand hinein wegnehmen (sonst "klebt" man).
             if ((flags & CollisionFlags.Sides) != 0)
@@ -403,6 +430,8 @@ namespace Project1v1.Player
                 float speed = new Vector3(m_Velocity.x, 0f, m_Velocity.z).magnitude;
                 var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 18 };
                 GUI.Label(new Rect(cx - 100f, Screen.height - 60f, 200f, 30f), $"{speed:0.0} m/s", style);
+                if (m_HopChain > 0)
+                    GUI.Label(new Rect(cx - 100f, Screen.height - 85f, 200f, 30f), $"Bunnyhop x{m_HopChain}", style);
             }
         }
 
